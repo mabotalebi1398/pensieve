@@ -38,12 +38,94 @@ function extractYouTubeId(url: string): string | null {
   return (match && /^[A-Za-z0-9_-]{11}$/.test(match[2])) ? match[2] : null;
 }
 
-// Calculate hierarchical auto-layout coordinates for tree nodes
-function calculateAutoLayout(nodes: MindMapNode[], canvasWidth = 1100, canvasHeight = 700): MindMapNode[] {
+// Smart connector anchor calculation for Mind Map lines
+function getConnectorPath(
+  parent: { x?: number; y?: number; isRoot?: boolean },
+  node: { x?: number; y?: number }
+): { path: string; sx: number; sy: number; tx: number; ty: number } {
+  const pw = parent.isRoot ? 95 : 85;
+  const ph = parent.isRoot ? 38 : 36;
+  const cw = 85;
+  const ch = 36;
+
+  const px = parent.x ?? 550;
+  const py = parent.y ?? 100;
+  const nx = node.x ?? 550;
+  const ny = node.y ?? 200;
+
+  const dx = nx - px;
+  const dy = ny - py;
+
+  let sx: number, sy: number, tx: number, ty: number;
+  let cx1: number, cy1: number, cx2: number, cy2: number;
+
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    // Predominantly horizontal branch (classic Mind Map left/right)
+    if (dx >= 0) {
+      sx = px + pw;
+      sy = py;
+      tx = nx - cw;
+      ty = ny;
+      const dist = Math.max(30, tx - sx);
+      cx1 = sx + dist * 0.45;
+      cy1 = sy;
+      cx2 = tx - dist * 0.45;
+      cy2 = ty;
+    } else {
+      sx = px - pw;
+      sy = py;
+      tx = nx + cw;
+      ty = ny;
+      const dist = Math.max(30, sx - tx);
+      cx1 = sx - dist * 0.45;
+      cy1 = sy;
+      cx2 = tx + dist * 0.45;
+      cy2 = ty;
+    }
+  } else {
+    // Predominantly vertical branch (top/bottom)
+    if (dy >= 0) {
+      sx = px;
+      sy = py + ph;
+      tx = nx;
+      ty = ny - ch;
+      const dist = Math.max(30, ty - sy);
+      cx1 = sx;
+      cy1 = sy + dist * 0.45;
+      cx2 = tx;
+      cy2 = ty - dist * 0.45;
+    } else {
+      sx = px;
+      sy = py - ph;
+      tx = nx;
+      ty = ny + ch;
+      const dist = Math.max(30, sy - ty);
+      cx1 = sx;
+      cy1 = sy - dist * 0.45;
+      cx2 = tx;
+      cy2 = ty + dist * 0.45;
+    }
+  }
+
+  const path = `M ${Math.round(sx)} ${Math.round(sy)} C ${Math.round(cx1)} ${Math.round(cy1)}, ${Math.round(cx2)} ${Math.round(cy2)}, ${Math.round(tx)} ${Math.round(ty)}`;
+  return { path, sx, sy, tx, ty };
+}
+
+// Calculate balanced two-sided Mind Map layout (radial / horizontal tree)
+function calculateAutoLayout(nodes: MindMapNode[], canvasWidth = 1400, canvasHeight = 900): MindMapNode[] {
   if (nodes.length === 0) return nodes;
 
   const root = nodes.find(n => n.parentId === null) || nodes[0];
   const nodeMap = new Map<string, MindMapNode>(nodes.map(n => [n.id, { ...n }]));
+
+  // Auto-link any orphan nodes to the root
+  nodes.forEach(n => {
+    if (n.id !== root.id && (!n.parentId || !nodes.some(p => p.id === n.parentId))) {
+      n.parentId = root.id;
+      const nodeObj = nodeMap.get(n.id);
+      if (nodeObj) nodeObj.parentId = root.id;
+    }
+  });
 
   const childrenMap = new Map<string, string[]>();
   nodes.forEach(n => {
@@ -54,58 +136,83 @@ function calculateAutoLayout(nodes: MindMapNode[], canvasWidth = 1100, canvasHei
     }
   });
 
-  function getSubtreeWidth(nodeId: string): number {
+  function getLeafCount(nodeId: string): number {
     const children = childrenMap.get(nodeId) || [];
     if (children.length === 0) return 1;
-    return children.reduce((acc, cid) => acc + getSubtreeWidth(cid), 0);
+    return children.reduce((acc, cid) => acc + getLeafCount(cid), 0);
   }
 
+  const rootX = Math.round(canvasWidth / 2);
+  const rootY = Math.round(canvasHeight / 2);
   const result: MindMapNode[] = [];
-  const startX = canvasWidth / 2;
-  const startY = 90;
-  const levelHeight = 130;
-  const leafSpacing = 170;
 
-  function positionNode(nodeId: string, depth: number, leftBound: number, rightBound: number) {
+  // Position root in the center
+  result.push({
+    ...root,
+    x: rootX,
+    y: rootY,
+    parentId: null
+  });
+
+  // Divide direct root children into right and left branches
+  const directChildren = childrenMap.get(root.id) || [];
+  const rightChildren = directChildren.filter((_, i) => i % 2 === 0);
+  const leftChildren = directChildren.filter((_, i) => i % 2 === 1);
+
+  const nodeHeight = 95;
+  const levelSpacing = 270;
+
+  function layoutSubtree(nodeId: string, currentX: number, topY: number, direction: 'right' | 'left') {
     const node = nodeMap.get(nodeId);
     if (!node) return;
 
-    const x = (leftBound + rightBound) / 2;
-    const y = startY + depth * levelHeight;
+    const leaves = getLeafCount(nodeId);
+    const totalHeight = leaves * nodeHeight;
+    const centerY = topY + totalHeight / 2;
 
     result.push({
       ...node,
-      x: node.x !== undefined ? node.x : Math.round(x),
-      y: node.y !== undefined ? node.y : Math.round(y)
+      x: Math.round(currentX),
+      y: Math.round(centerY)
     });
 
     const children = childrenMap.get(nodeId) || [];
-    if (children.length > 0) {
-      let currentLeft = leftBound;
-      const totalLeaves = getSubtreeWidth(nodeId);
-      const totalWidth = rightBound - leftBound;
+    let childTop = topY;
+    const nextX = direction === 'right' ? currentX + levelSpacing : currentX - levelSpacing;
 
-      children.forEach(cid => {
-        const childLeaves = getSubtreeWidth(cid);
-        const childWidth = (childLeaves / totalLeaves) * totalWidth;
-        positionNode(cid, depth + 1, currentLeft, currentLeft + childWidth);
-        currentLeft += childWidth;
-      });
-    }
+    children.forEach(cid => {
+      const childLeaves = getLeafCount(cid);
+      layoutSubtree(cid, nextX, childTop, direction);
+      childTop += childLeaves * nodeHeight;
+    });
   }
 
-  const rootLeaves = getSubtreeWidth(root.id);
-  const totalTreeWidth = Math.max(canvasWidth - 120, rootLeaves * leafSpacing);
-  const leftBound = (canvasWidth - totalTreeWidth) / 2;
+  // Layout Right side
+  const rightTotalLeaves = rightChildren.reduce((acc, cid) => acc + getLeafCount(cid), 0);
+  let rightTop = rootY - (rightTotalLeaves * nodeHeight) / 2;
+  rightChildren.forEach(cid => {
+    const leaves = getLeafCount(cid);
+    layoutSubtree(cid, rootX + levelSpacing, rightTop, 'right');
+    rightTop += leaves * nodeHeight;
+  });
 
-  positionNode(root.id, 0, leftBound, leftBound + totalTreeWidth);
+  // Layout Left side
+  const leftTotalLeaves = leftChildren.reduce((acc, cid) => acc + getLeafCount(cid), 0);
+  let leftTop = rootY - (leftTotalLeaves * nodeHeight) / 2;
+  leftChildren.forEach(cid => {
+    const leaves = getLeafCount(cid);
+    layoutSubtree(cid, rootX - levelSpacing, leftTop, 'left');
+    leftTop += leaves * nodeHeight;
+  });
 
+  // Catch any remaining unpositioned nodes
   nodes.forEach(n => {
     if (!result.some(r => r.id === n.id)) {
       result.push({
         ...n,
-        x: n.x !== undefined ? n.x : 120 + Math.random() * 250,
-        y: n.y !== undefined ? n.y : 120 + Math.random() * 250
+        parentId: root.id,
+        x: rootX + levelSpacing,
+        y: rootY + 120
       });
     }
   });
@@ -152,6 +259,7 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
   // Click to connect state
   const [isConnectMode, setIsConnectMode] = useState(false);
   const [connectSourceNodeId, setConnectSourceNodeId] = useState<string | null>(null);
+  const [mouseCanvasPos, setMouseCanvasPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   // Canvas Viewport (Pan & Zoom)
   const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -212,6 +320,28 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
   };
+
+  // Auto-heal orphan nodes so every non-root node is visibly connected to the root node
+  useEffect(() => {
+    if (!activeMap || activeMap.nodes.length <= 1) return;
+    const rootNode = activeMap.nodes.find(n => n.parentId === null) || activeMap.nodes[0];
+    let needsHeal = false;
+    const healedNodes = activeMap.nodes.map((n, idx) => {
+      if (idx > 0 && (!n.parentId || !activeMap.nodes.some(p => p.id === n.parentId))) {
+        needsHeal = true;
+        return { ...n, parentId: rootNode.id };
+      }
+      return n;
+    });
+
+    if (needsHeal) {
+      onUpdateMindMap({
+        ...activeMap,
+        nodes: healedNodes,
+        updatedAt: new Date().toISOString()
+      });
+    }
+  }, [activeMap?.id, activeMap?.nodes?.length]);
 
   // Sync Audio player on unmount
   useEffect(() => {
@@ -376,18 +506,44 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
 
   const handleAddChildNode = (parentId: string | null = null) => {
     if (!activeMap) return;
-    const targetParent = parentId ? activeMap.nodes.find(n => n.id === parentId) : null;
+    const rootNode = activeMap.nodes.find(n => n.parentId === null) || activeMap.nodes[0];
+    const effectiveParentId = parentId || selectedNodeId || rootNode?.id || null;
+    const targetParent = effectiveParentId ? activeMap.nodes.find(n => n.id === effectiveParentId) : null;
     const parentX = targetParent?.x ?? 550;
-    const parentY = targetParent?.y ?? 100;
+    const parentY = targetParent?.y ?? 250;
+
+    const siblings = activeMap.nodes.filter(n => n.parentId === effectiveParentId);
+    const sibCount = siblings.length;
+
+    let newX: number;
+    let newY: number;
+
+    if (!targetParent || targetParent.parentId === null) {
+      // Branching directly off root: alternate right and left (classic Mind Map)
+      const isRight = sibCount % 2 === 0;
+      const verticalIndex = Math.floor(sibCount / 2);
+      newX = parentX + (isRight ? 260 : -260);
+      newY = parentY + (verticalIndex * 110) - (verticalIndex > 0 ? 30 : 0);
+    } else {
+      // Branching off sub-node: continue in the parent branch's direction
+      const isParentRight = parentX >= (rootNode?.x ?? 550);
+      newX = parentX + (isParentRight ? 240 : -240);
+      newY = parentY + (sibCount * 90) - (sibCount > 0 ? 20 : 0);
+    }
+
+    const branchColors = ['#388bfd', '#3fb950', '#a371f7', '#f0883e', '#d29922', '#58a6ff', '#2ea043'];
+    const assignedColor = targetParent?.color && targetParent.color !== '#69818D' 
+      ? targetParent.color 
+      : branchColors[activeMap.nodes.length % branchColors.length];
 
     const newNodeId = 'node_' + Date.now();
     const newNode: MindMapNode = {
       id: newNodeId,
       title: 'شاخه جدید',
-      parentId: parentId,
-      color: targetParent?.color || '#69818D',
-      x: parentX + (Math.random() * 120 - 60),
-      y: parentY + 120,
+      parentId: effectiveParentId,
+      color: assignedColor,
+      x: Math.round(newX),
+      y: Math.round(newY),
       completed: false,
       resources: []
     };
@@ -401,7 +557,7 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
     setSelectedNodeId(newNodeId);
     setEditingNodeId(newNodeId);
     setEditingNodeTitle('شاخه جدید');
-    showToast('شاخه جدید اضافه شد');
+    showToast('شاخه جدید متصل به نود اضافه شد');
   };
 
   const handleSaveNodeTitle = (nodeId: string) => {
@@ -517,6 +673,10 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
   };
 
   const handleCanvasMouseMove = (e: React.MouseEvent) => {
+    const canvasX = Math.round((e.clientX - panOffset.x) / zoom);
+    const canvasY = Math.round((e.clientY - panOffset.y) / zoom);
+    setMouseCanvasPos({ x: canvasX, y: canvasY });
+
     if (isPanningCanvas) {
       setPanOffset({
         x: e.clientX - panStart.x,
@@ -1065,44 +1225,80 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                     const parent = activeMap.nodes.find(n => n.id === node.parentId);
                     if (!parent) return null;
 
-                    const px = parent.x ?? 550;
-                    const py = (parent.y ?? 100) + 26;
-                    const nx = node.x ?? 550;
-                    const ny = (node.y ?? 200) - 26;
+                    const isParentRoot = parent.parentId === null;
+                    const { path: pathData, sx, sy, tx, ty } = getConnectorPath(
+                      { x: parent.x, y: parent.y, isRoot: isParentRoot },
+                      { x: node.x, y: node.y }
+                    );
 
-                    const dx = Math.abs(nx - px);
-                    const dy = Math.abs(ny - py);
-                    const curveFactor = Math.max(35, Math.min(120, dy * 0.5));
-                    
-                    const pathData = `M ${px} ${py} C ${px} ${py + curveFactor}, ${nx} ${ny - curveFactor}, ${nx} ${ny}`;
                     const strokeColor = node.color || '#388bfd';
+                    const isSelectedEdge = selectedNodeId === node.id || selectedNodeId === parent.id;
 
                     return (
-                      <g key={`edge-${parent.id}-${node.id}`}>
+                      <g key={`edge-${parent.id}-${node.id}`} className="transition-all duration-150">
                         {/* Soft Outer Ambient Glow Line */}
                         <path
                           d={pathData}
                           fill="none"
                           stroke={strokeColor}
-                          strokeWidth="5"
-                          strokeOpacity="0.15"
+                          strokeWidth={isSelectedEdge ? "8" : "6"}
+                          strokeOpacity={isSelectedEdge ? "0.35" : "0.18"}
+                          strokeLinecap="round"
                         />
-                        {/* Main Crisp Connection Path */}
+                        {/* Main Crisp Organic Mind Map Branch */}
                         <path
                           d={pathData}
                           fill="none"
                           stroke={strokeColor}
-                          strokeWidth="2.5"
-                          strokeOpacity={node.completed ? "0.9" : "0.75"}
-                          strokeDasharray={node.completed ? 'none' : '5,4'}
+                          strokeWidth={isSelectedEdge ? "3.5" : "2.8"}
+                          strokeOpacity={node.completed ? "0.6" : "0.95"}
+                          strokeLinecap="round"
                         />
-                        {/* Parent Output Port Handle */}
-                        <circle cx={px} cy={py} r="4" fill="#161b22" stroke={strokeColor} strokeWidth="2" />
-                        {/* Child Input Port Handle */}
-                        <circle cx={nx} cy={ny} r="4" fill={strokeColor} stroke="#0d1117" strokeWidth="1.5" />
+                        {/* Parent Source Joint Port Handle */}
+                        <circle
+                          cx={sx}
+                          cy={sy}
+                          r={isSelectedEdge ? "5" : "4"}
+                          fill="#161b22"
+                          stroke={strokeColor}
+                          strokeWidth="2.5"
+                        />
+                        {/* Child Target Joint Port Handle */}
+                        <circle
+                          cx={tx}
+                          cy={ty}
+                          r={isSelectedEdge ? "5" : "4"}
+                          fill={strokeColor}
+                          stroke="#ffffff"
+                          strokeWidth="1.5"
+                        />
                       </g>
                     );
                   })}
+
+                  {/* Live interactive connecting wire while in Connect Mode */}
+                  {isConnectMode && connectSourceNodeId && (() => {
+                    const srcNode = activeMap?.nodes.find(n => n.id === connectSourceNodeId);
+                    if (!srcNode) return null;
+                    const sx = srcNode.x ?? 550;
+                    const sy = srcNode.y ?? 250;
+                    const tx = mouseCanvasPos.x;
+                    const ty = mouseCanvasPos.y;
+                    const livePath = `M ${sx} ${sy} C ${sx + (tx - sx) * 0.5} ${sy}, ${tx - (tx - sx) * 0.5} ${ty}, ${tx} ${ty}`;
+                    return (
+                      <g>
+                        <path
+                          d={livePath}
+                          fill="none"
+                          stroke="#388bfd"
+                          strokeWidth="3"
+                          strokeDasharray="6,4"
+                          strokeOpacity="0.85"
+                        />
+                        <circle cx={tx} cy={ty} r="5" fill="#388bfd" stroke="#ffffff" strokeWidth="2" />
+                      </g>
+                    );
+                  })()}
                 </svg>
 
                 {/* Nodes rendering on Canvas */}
@@ -1116,7 +1312,7 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                     <div
                       key={node.id}
                       onMouseDown={(e) => handleNodeMouseDown(e, node)}
-                      className={`mindmap-node-card absolute cursor-pointer transition-all rounded-xl p-3 flex flex-col gap-1.5 shadow-xl ${
+                      className={`mindmap-node-card group absolute cursor-pointer transition-all rounded-xl p-3 flex flex-col gap-1.5 shadow-xl ${
                         isSelected 
                           ? 'ring-2 ring-[#388bfd] ring-offset-2 ring-offset-[#0a0c10] scale-[1.03] z-20 shadow-2xl' 
                           : 'z-10 hover:border-[#58a6ff]/70'
@@ -1131,6 +1327,49 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                         color: '#f0f3f6'
                       }}
                     >
+                      {/* Interactive Connection Ports (Right & Left) */}
+                      <div
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isConnectMode && connectSourceNodeId) {
+                            handleConnectNodes(connectSourceNodeId, node.id);
+                          } else {
+                            setIsConnectMode(true);
+                            setConnectSourceNodeId(node.id);
+                            showToast('نود مقصد را برای ایجاد اتصال انتخاب کنید');
+                          }
+                        }}
+                        className={`absolute -right-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-[#161b22] border-2 ${
+                          isConnectMode ? 'border-amber-400 animate-pulse' : 'border-[#388bfd]'
+                        } hover:bg-[#388bfd] hover:scale-125 transition-all flex items-center justify-center cursor-pointer shadow-md z-30 ${
+                          isConnectMode ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                        }`}
+                        title="ایجاد اتصال از این سمت"
+                      >
+                        <div className="w-1.5 h-1.5 rounded-full bg-white pointer-events-none" />
+                      </div>
+
+                      <div
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isConnectMode && connectSourceNodeId) {
+                            handleConnectNodes(connectSourceNodeId, node.id);
+                          } else {
+                            setIsConnectMode(true);
+                            setConnectSourceNodeId(node.id);
+                            showToast('نود مقصد را برای ایجاد اتصال انتخاب کنید');
+                          }
+                        }}
+                        className={`absolute -left-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-[#161b22] border-2 ${
+                          isConnectMode ? 'border-amber-400 animate-pulse' : 'border-[#388bfd]'
+                        } hover:bg-[#388bfd] hover:scale-125 transition-all flex items-center justify-center cursor-pointer shadow-md z-30 ${
+                          isConnectMode ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                        }`}
+                        title="ایجاد اتصال از این سمت"
+                      >
+                        <div className="w-1.5 h-1.5 rounded-full bg-white pointer-events-none" />
+                      </div>
+
                       {/* Top Bar: Checkbox + Color tag + Resources indicator */}
                       <div className="flex items-center justify-between gap-2">
                         <button
@@ -1200,10 +1439,10 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                           e.stopPropagation();
                           handleAddChildNode(node.id);
                         }}
-                        className="mt-1 py-0.5 text-[10px] text-[#69818D] hover:text-white bg-[#2D4A53]/30 hover:bg-[#2D4A53] rounded-md transition-all flex items-center justify-center gap-1 cursor-pointer"
+                        className="mt-1.5 py-1 px-2.5 text-[11px] font-bold text-[#8b949e] hover:text-[#58a6ff] bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] hover:border-[#58a6ff]/50 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
                         title="افزودن زیرشاخه به این نود"
                       >
-                        <Plus className="w-3 h-3" />
+                        <Plus className="w-3.5 h-3.5 text-[#58a6ff]" />
                         <span>زیرشاخه</span>
                       </button>
                     </div>
@@ -1619,20 +1858,20 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                BOTTOM DOCKED TOOLBAR (نوار ابزار در پایین قرار دارد)
                =================================================================== */}
             <div className="mindmap-toolbar absolute bottom-5 left-1/2 -translate-x-1/2 z-30 max-w-[95%]">
-              <div className="glass-card px-4 py-2 rounded-2xl border border-[#2D4A53] bg-[#132E35]/95 backdrop-blur-xl shadow-2xl flex items-center gap-2 sm:gap-3 flex-wrap justify-center">
+              <div className="glass-card px-4 py-2 rounded-2xl border border-[#30363d] bg-[#161b22]/95 backdrop-blur-xl shadow-2xl flex items-center gap-2 sm:gap-3 flex-wrap justify-center">
                 
                 {/* 1. Add New Sub-node / Node */}
                 <button
                   type="button"
                   onClick={() => handleAddChildNode(selectedNodeId || null)}
-                  className="px-3 py-1.5 bg-gradient-to-r from-[#2D4A53] to-[#69818D] hover:from-[#375C67] hover:to-[#7994A2] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md active:scale-95 transition-all cursor-pointer"
+                  className="px-3.5 py-1.5 bg-[#1f6feb] hover:bg-[#388bfd] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-[0_0_12px_rgba(56,139,253,0.35)] active:scale-95 transition-all cursor-pointer"
                   title="افزودن نود یا زیرشاخه به نود انتخابی"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>افزودن شاخه</span>
                 </button>
 
-                <div className="h-4 w-px bg-[#2D4A53]" />
+                <div className="h-4 w-px bg-[#30363d]" />
 
                 {/* 2. Connect Mode Button */}
                 <button
@@ -1641,10 +1880,10 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                     setIsConnectMode(!isConnectMode);
                     setConnectSourceNodeId(null);
                   }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all border ${
                     isConnectMode
-                      ? 'bg-amber-500 text-white shadow-md animate-pulse'
-                      : 'glass-btn text-[#AFB3B7] hover:text-white'
+                      ? 'bg-amber-500/20 text-amber-400 border-amber-500/50 shadow-md animate-pulse'
+                      : 'bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] hover:text-white border-[#30363d]'
                   }`}
                   title="اتصال کلیکی دو نود به یکدیگر"
                 >
@@ -1656,7 +1895,7 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                 <button
                   type="button"
                   onClick={handleResetAutoLayout}
-                  className="px-2.5 py-1.5 glass-btn text-[#AFB3B7] hover:text-white rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1.5 bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] hover:text-white border border-[#30363d] rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer transition-all"
                   title="چیدمان مرتب و متقارن درختی"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -1666,14 +1905,14 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                 {/* 4. Selected Node Specific Controls (if a node is active) */}
                 {selectedNode && (
                   <>
-                    <div className="h-4 w-px bg-[#2D4A53]" />
+                    <div className="h-4 w-px bg-[#30363d]" />
 
                     {/* Toggle complete */}
                     <button
                       type="button"
                       onClick={() => handleToggleNodeComplete(selectedNode.id)}
-                      className={`p-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        selectedNode.completed ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'glass-btn text-[#AFB3B7]'
+                      className={`p-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                        selectedNode.completed ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' : 'bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] border-[#30363d]'
                       }`}
                       title={selectedNode.completed ? 'تکمیل‌شده' : 'علامت به عنوان تکمیل'}
                     >
@@ -1687,7 +1926,7 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                         setEditingNodeId(selectedNode.id);
                         setEditingNodeTitle(selectedNode.title);
                       }}
-                      className="p-1.5 glass-btn text-[#AFB3B7] hover:text-white rounded-xl cursor-pointer"
+                      className="p-1.5 bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] hover:text-white border border-[#30363d] rounded-xl cursor-pointer transition-all"
                       title="ویرایش نام نود"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
@@ -1713,7 +1952,7 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                       <button
                         type="button"
                         onClick={() => handleDisconnectNode(selectedNode.id)}
-                        className="p-1.5 glass-btn text-[#5A636A] hover:text-amber-400 rounded-xl cursor-pointer"
+                        className="p-1.5 bg-[#21262d] hover:bg-[#30363d] text-[#8b949e] hover:text-amber-400 border border-[#30363d] rounded-xl cursor-pointer transition-all"
                         title="قطع اتصال از والد"
                       >
                         <Unlink className="w-3.5 h-3.5" />
@@ -1724,7 +1963,7 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                     <button
                       type="button"
                       onClick={() => handleDeleteNode(selectedNode.id)}
-                      className="p-1.5 glass-btn text-[#5A636A] hover:text-rose-400 rounded-xl cursor-pointer"
+                      className="p-1.5 bg-[#21262d] hover:bg-[#30363d] text-[#8b949e] hover:text-rose-400 border border-[#30363d] rounded-xl cursor-pointer transition-all"
                       title="حذف نود و زیرشاخه‌ها"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1732,7 +1971,7 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                   </>
                 )}
 
-                <div className="h-4 w-px bg-[#2D4A53]" />
+                <div className="h-4 w-px bg-[#30363d]" />
 
                 {/* 5. Zoom In / Zoom Out Controls */}
                 <div className="flex items-center gap-1.5 bg-[#0d1117] rounded-xl p-1 border border-[#21262d]">
