@@ -9,7 +9,6 @@ import fs from "fs";
 import os from "os";
 import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 
 dotenv.config();
@@ -59,14 +58,13 @@ async function startServer() {
         "Content-Security-Policy",
         [
           "default-src 'self'",
-          // accounts.google.com/gsi/client is loaded only if the user opts in to Google Drive sync
-          "script-src 'self' https://accounts.google.com",
+          "script-src 'self'",
           "style-src 'self' 'unsafe-inline'",
           "img-src 'self' data: blob: https:",
           "media-src 'self' blob: https:",
           "font-src 'self' data:",
-          "connect-src 'self' https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com https://api.coingecko.com",
-          "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://accounts.google.com",
+          "connect-src 'self' https://api.coingecko.com",
+          "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
           "object-src 'none'",
           "base-uri 'none'",
           "form-action 'self'",
@@ -102,40 +100,6 @@ async function startServer() {
       ? crypto.createHmac("sha256", LOCAL_TOKEN).update("pensiv-ping").digest("hex")
       : "";
     res.json({ ok: true, app: "pensiv", proof });
-  });
-
-  // 5) AI endpoints: simple rate limit + strict input validation/clipping, so
-  //    a runaway/looping caller can't burn the user's Gemini quota and nothing
-  //    unbounded is forwarded to the model.
-  const aiHits: number[] = [];
-  app.use("/api/ai", (req, res, next) => {
-    const now = Date.now();
-    while (aiHits.length && now - aiHits[0] > 60_000) aiHits.shift();
-    if (aiHits.length >= 40) {
-      return res.status(429).json({ ok: false, error: "تعداد درخواست‌های هوش مصنوعی زیاد است؛ کمی صبر کنید." });
-    }
-    aiHits.push(now);
-
-    const b = req.body;
-    if (req.method === "POST" && b && typeof b === "object") {
-      const clip = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : v);
-      if (Array.isArray(b.messages)) {
-        b.messages = b.messages
-          .slice(-40)
-          .filter((m: any) => m && typeof m === "object")
-          .map((m: any) => ({
-            role: m.role === "assistant" ? "assistant" : "user",
-            content: typeof m.content === "string" ? m.content.slice(0, 8000) : "",
-          }));
-      }
-      if ("stateSummary" in b) b.stateSummary = clip(b.stateSummary, 6000);
-      if ("latestJournalTitle" in b) b.latestJournalTitle = clip(b.latestJournalTitle, 200);
-      if ("latestMood" in b) b.latestMood = clip(b.latestMood, 50);
-      for (const k of ["habitsCount", "completedCount", "focusCount"]) {
-        if (k in b) b[k] = Number.isFinite(Number(b[k])) ? Number(b[k]) : 0;
-      }
-    }
-    next();
   });
 
   // Backup directory handling.
@@ -190,174 +154,37 @@ async function startServer() {
     return resolved;
   }
 
-  // Initialize Gemini client (strictly using user-provided API key)
-  function getAi(req?: express.Request): GoogleGenAI {
-    const customHeader = req?.headers['x-gemini-api-key'];
-    const apiKey = typeof customHeader === 'string' && customHeader.trim() ? customHeader.trim() : undefined;
-
-    if (!apiKey) {
-      throw new Error("کلید اختصاصی ای‌پی‌آی (Gemini API Key) یافت نشد. لطفا کلید شخصی خود را در بخش تنظیمات وارد کنید.");
-    }
-
-    return new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          "User-Agent": "aistudio-build",
-        }
-      }
-    });
-  }
-
-  // AI status & connection test endpoint
-  app.get("/api/ai/status", async (req, res) => {
+  // ==========================================================================
+  // MCP (Model Context Protocol) Endpoints
+  // ==========================================================================
+  app.post("/api/mcp/ping", async (req, res) => {
     try {
-      const ai = getAi(req);
-      const isCustomKey = Boolean(req.headers['x-gemini-api-key']);
-      const testRes = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
-        contents: "Say 'OK' in Persian",
-        config: { maxOutputTokens: 10 }
-      });
-      res.json({
-        ok: true,
-        model: "gemini-3.5-flash",
-        isCustomKey,
-        message: isCustomKey 
-          ? "ارتباط کلید اختصاصی کاربر با سرور Gemini 3.5 Flash با موفقیت برقرار شد."
-          : "ارتباط با شبکه هوش مصنوعی Gemini 3.5 Flash به صورت زنده و با موفقیت برقرار است.",
-        sampleResponse: testRes.text?.trim() || "تست موفقیت‌آمیز بود"
-      });
-    } catch (error: any) {
-      console.warn("Notice: Gemini API status test error:", error?.message);
-      const msg = error?.message || '';
-      res.json({
-        ok: false,
-        model: "gemini-3.5-flash",
-        message: msg.includes("یافت نشد")
-          ? "هیچ کلید ای‌پی‌آی شخصی وارد نشده است. لطفا ابتدا کلید خود را دریافت و وارد کنید."
-          : msg.includes("API key") || msg.includes("key") 
-            ? "کلید وارد شده معتبر نیست یا دسترسی آن محدود شده است. لطفا کلید را مجددا بررسی فرمایید."
-            : "ارتباط با سرور Gemini موقتا با خطا مواجه شد."
-      });
-    }
-  });
-
-  // AI suggestion endpoint
-  app.post("/api/ai/suggestion", async (req, res) => {
-    try {
-      const { habitsCount, completedCount, focusCount, latestMood, latestJournalTitle } = req.body;
-      const ai = getAi(req);
-
-      const prompt = `You are "Pensiv", an empathetic, poetic and highly professional Persian Second Brain assistant.
-Review the user's progress today:
-- Habits to do: ${habitsCount}, Completed: ${completedCount}
-- Pomodoro focus sessions completed: ${focusCount}
-- Mood of latest journal entry: ${latestMood || 'ثبت نشده'}
-- Title of latest journal entry: "${latestJournalTitle || 'ثبت نشده'}"
-
-Provide a single, highly inspiring and poetic Persian sentence (under 25 words) of advice, guidance, or feedback tailored directly to this status. It must feel extremely mindful, warm, and comforting. Do not use Markdown, bullet points, or list style. Just return the clean, raw Persian text.`;
-
-      const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
-        contents: prompt,
-        config: {
-          temperature: 0.85,
+      const { transport, url, command } = req.body || {};
+      if (transport === 'http' || transport === 'sse') {
+        if (!url || typeof url !== 'string') {
+          return res.status(400).json({ ok: false, error: "آدرس URL الزامی است" });
         }
-      });
-
-      const text = response.text || "ذهن خود را آرام کنید؛ امروز گام‌های کوچکی برداشته‌اید که فرداهای بزرگ را می‌سازند.";
-      res.json({ suggestion: text.trim() });
-    } catch (error: any) {
-      // Graceful warnings instead of console.error stack traces for rate-limits & quotas
-      const errorMessage = error.message || "";
-      const isQuotaOrKeyIssue = errorMessage.includes("429") || 
-                                errorMessage.toLowerCase().includes("quota") || 
-                                errorMessage.toLowerCase().includes("limit") || 
-                                errorMessage.toLowerCase().includes("exhausted") ||
-                                errorMessage.toLowerCase().includes("api key") ||
-                                errorMessage.toLowerCase().includes("key");
-
-      if (isQuotaOrKeyIssue) {
-        console.warn("Notice: Gemini API suggestion endpoint returning mindful fallback due to quota/key limitation.");
-      } else {
-        console.warn("Notice: Gemini API suggestion endpoint returning fallback due to other issue:", errorMessage);
-      }
-
-      const fallbacks = [
-        "هر لحظه را غنیمت شمار؛ گام‌های کوچک امروز تو، فرداهای روشن را رقم خواهند زد.",
-        "در میان هیاهوی روز، لحظه‌ای درنگ کن و نفس عمیقی بکش. آرامش واقعی در همین ثانیه است.",
-        "عادات امروز تو معماری آینده توست. با صبر و حوصله این بنا را پایه‌ریزی کن.",
-        "ذهن آگاه، چون آب زلالی است که بازتاب‌دهنده آسمان است. به خودت فرصت آرامش بده.",
-        "موفقیت تکرار مداوم کارهای کوچک روزمره است. امروز هم یک گام جلوتر از دیروز هستی.",
-        "مسیر رشد جاده‌ای هموار نیست، اما هر گام کوچک تو در Pensiv نشانی از اراده راسخ توست."
-      ];
-      const randomFallback = fallbacks[Math.floor(Math.random() * fallbacks.length)];
-      res.json({ suggestion: randomFallback });
-    }
-  });
-
-  // AI chat assistant endpoint
-  app.post("/api/ai/chat", async (req, res) => {
-    try {
-      const { messages, stateSummary } = req.body;
-      const ai = getAi(req);
-
-      const systemInstruction = `You are "Pensiv" (ذهن دوم), a warm, supportive, highly intelligent Persian personal assistant.
-Your goal is to help the user manage their focus, build healthy habits, reflect through journal writing, and stay organized.
-Use this summary of their current status if relevant to personalize your replies, but keep it natural:
-${stateSummary || 'دیتایی ثبت نشده است'}
-
-Guidelines:
-- Always speak and respond in warm, fluent, friendly, and respectful Persian (فارسی صمیمی و محترمانه).
-- Be incredibly empathetic, motivational, and mindful.
-- Keep your answers clean, structured, and easy to read. Do not write extremely long paragraphs.
-- If they ask for focus advice, offer simple, practical tips. If they are stressed, offer grounding breathing advice.`;
-
-      // Format messages into Content parts for the @google/genai SDK
-      // Note: @google/genai SDK uses "role": "user" or "model" (not "assistant")
-      const chatContents = messages.map((m: any) => ({
-        role: m.role === "assistant" ? "model" : "user",
-        parts: [{ text: m.content }]
-      }));
-
-      const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
-        contents: chatContents,
-        config: {
-          systemInstruction,
-          temperature: 0.7,
+        // Ping HTTP / SSE endpoint
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 4000);
+        try {
+          const resp = await fetch(url, { signal: controller.signal });
+          clearTimeout(timeout);
+          return res.json({ ok: true, status: "connected", code: resp.status });
+        } catch (err: any) {
+          clearTimeout(timeout);
+          return res.json({ ok: false, status: "error", error: err.message || "خطای اتصال به سرور MCP" });
         }
-      });
-
-      const reply = response.text || "من اینجام تا در مسیر رشد و آگاهی کنارت باشم. چه کمکی از دستم برمی‌آد؟";
-      res.json({ reply: reply.trim() });
-    } catch (error: any) {
-      const errorMessage = error.message || "";
-      const isQuotaError = errorMessage.includes("429") || 
-                           errorMessage.toLowerCase().includes("quota") || 
-                           errorMessage.toLowerCase().includes("limit") || 
-                           errorMessage.toLowerCase().includes("exhausted");
-      const isKeyError = errorMessage.toLowerCase().includes("key") ||
-                         errorMessage.toLowerCase().includes("api key") ||
-                         errorMessage.toLowerCase().includes("unauthorized");
-
-      if (isQuotaError || isKeyError) {
-        console.warn("Notice: Gemini API chat assistant endpoint returning graceful notification due to quota/key limitation.");
-      } else {
-        console.warn("Notice: Gemini API chat assistant endpoint returning graceful fallback:", errorMessage);
+      } else if (transport === 'stdio') {
+        if (!command || typeof command !== 'string') {
+          return res.status(400).json({ ok: false, error: "دستور CLI الزامی است" });
+        }
+        // Verification that command is specified
+        return res.json({ ok: true, status: "connected", note: "پروتکل Stdio آماده اجرا است" });
       }
-
-      let reply = "من اینجام تا در مسیر رشد و آگاهی کنارت باشم. چه کمکی از دستم برمی‌آد؟";
-      if (isQuotaError) {
-        reply = "سهمیه رایگان هوش مصنوعی (Gemini API) در حال حاضر تمام شده است. نگران نباشید! این موضوع تاثیری بر کارکرد اصلی آفلاین ذهن دوم شما ندارد.\n\nشما می‌توانید با اضافه کردن کلید اختصاصی خود در بخش تنظیمات یا فایل تنظیمات، محدودیت را بردارید. هم‌اکنون به نوشتن ژورنال، پیگیری عادات و تایمر تمرکز خود ادامه دهید و آرامش ذهنتان را حفظ کنید. 🧘✨";
-      } else if (isKeyError) {
-        reply = "تنظیمات کلید اختصاصی Gemini API پیدا نشد یا نامعتبر است. لطفاً کلید ای‌پی‌آی معتبر خود را در تنظیمات وارد کنید.\n\nبا این حال، شما می‌توانید بدون هیچ مشکلی از امکانات آفلاین ردیاب عادات، پومودورو، ژورنال احساسات و آرشیو پخش استفاده کنید! 🌸";
-      } else {
-        reply = "در حال حاضر ارتباط موقتی با سرور هوش مصنوعی قطع شده است. لطفاً چند لحظه دیگر تلاش کنید. با این وجود، تمامی ابزارهای مدیریتی و آرامش‌بخش آفلاین شما فعال و آماده به کار هستند. 🌱";
-      }
-
-      res.json({ reply });
+      return res.status(400).json({ ok: false, error: "پروتکل نامعتبر است" });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err.message });
     }
   });
 

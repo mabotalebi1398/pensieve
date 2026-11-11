@@ -9,7 +9,9 @@ import {
   Download, Printer, Search, ChevronRight, ChevronDown, 
   Bold, Italic, Underline, Strikethrough, AlignRight, AlignCenter, 
   AlignLeft, AlignJustify, List, ListOrdered, Quote, Table, 
-  SplitSquareVertical, Check, Palette, Sparkles, FileDown
+  SplitSquareVertical, Check, Palette, Sparkles, FileDown,
+  Code, CheckSquare, Highlighter, Link, Columns, Rows, 
+  RemoveFormatting, Info, FileSpreadsheet, Eye
 } from 'lucide-react';
 import { DocFileItem } from '../types';
 import { sanitizeRichHtml, escapeHtml, fontFaceCss } from '../lib/sanitizeHtml';
@@ -27,7 +29,6 @@ export default function DocsManager({
   onUpdateDocItem,
   onDeleteDocItem
 }: DocsManagerProps) {
-  // Find initial file or folder
   const initialFile = docs.find(d => d.type === 'file') || docs[0];
   const [selectedDocId, setSelectedDocId] = useState<string>(initialFile?.id || '');
   const [searchQuery, setSearchQuery] = useState('');
@@ -39,19 +40,23 @@ export default function DocsManager({
     return init;
   });
 
-  // Modal / Prompt states
+  // Modal states
   const [isNewItemModalOpen, setIsNewItemModalOpen] = useState(false);
   const [newItemType, setNewItemType] = useState<'file' | 'folder'>('file');
   const [newItemName, setNewItemName] = useState('');
   const [newItemParentId, setNewItemParentId] = useState<string | null>(null);
 
+  // Table insert modal / prompt
+  const [isTableModalOpen, setIsTableModalOpen] = useState(false);
+  const [tableRows, setTableRows] = useState(3);
+  const [tableCols, setTableCols] = useState(3);
+
   // Active Document
   const currentDoc = docs.find(d => d.id === selectedDocId);
   const editorRef = useRef<HTMLDivElement>(null);
   const [docTitle, setDocTitle] = useState(currentDoc?.name || '');
-  const [saveStatus, setSaveStatus] = useState<string>('همه تغییرات ذخیره شد');
+  const [saveStatus, setSaveStatus] = useState<string>('تغییرات ذخیره شد');
 
-  // Sync editor content when selection changes
   useEffect(() => {
     if (currentDoc && currentDoc.type === 'file') {
       setDocTitle(currentDoc.name);
@@ -61,7 +66,6 @@ export default function DocsManager({
     }
   }, [selectedDocId]);
 
-  // Execute formatting command on contenteditable
   const formatDoc = (cmd: string, val: string | undefined = undefined) => {
     document.execCommand(cmd, false, val);
     handleEditorChange();
@@ -79,8 +83,8 @@ export default function DocsManager({
     });
 
     setTimeout(() => {
-      setSaveStatus('در دیتابیس ذخیره شد');
-    }, 400);
+      setSaveStatus('ذخیره شد');
+    }, 300);
   };
 
   const handleTitleBlur = () => {
@@ -98,7 +102,6 @@ export default function DocsManager({
     setExpandedFolders(prev => ({ ...prev, [folderId]: !prev[folderId] }));
   };
 
-  // Add Item
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newItemName.trim()) return;
@@ -107,14 +110,15 @@ export default function DocsManager({
       name: newItemName.trim(),
       type: newItemType,
       parentId: newItemParentId,
-      content: newItemType === 'file' ? `<h1>${newItemName.trim()}</h1><p>شروع به نوشتن متن جزوه در اینجا کنید...</p>` : undefined
+      content: newItemType === 'file' 
+        ? `<h2>${escapeHtml(newItemName.trim())}</h2><p>شروع به نوشتن متن و یادداشت‌های جزوه کنید...</p>` 
+        : undefined
     });
 
     setNewItemName('');
     setIsNewItemModalOpen(false);
   };
 
-  // Export to .txt
   const handleExportTxt = () => {
     if (!currentDoc || !editorRef.current) return;
     const textContent = editorRef.current.innerText || '';
@@ -127,7 +131,6 @@ export default function DocsManager({
     URL.revokeObjectURL(url);
   };
 
-  // Export / Print to PDF (using iframe to comply with sandbox constraints)
   const handlePrintPdf = () => {
     if (!currentDoc || !editorRef.current) return;
 
@@ -157,26 +160,23 @@ export default function DocsManager({
         <title>${escapeHtml(currentDoc.name)}</title>
         <style>${fontFaceCss()}</style>
         <style>
-          @page { size: A4; margin: 20mm; }
+          @page { size: A4; margin: 18mm; }
           body {
             font-family: 'Vazirmatn', sans-serif;
             color: #111827;
             line-height: 1.8;
-            padding: 24px;
+            padding: 20px;
             direction: rtl;
             text-align: right;
           }
-          h1 { font-size: 24pt; color: #1e293b; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 16px; }
-          h2 { font-size: 18pt; color: #334155; margin-top: 20px; margin-bottom: 10px; }
-          h3 { font-size: 14pt; color: #475569; }
+          h1, h2, h3 { color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
           p { margin-bottom: 12px; font-size: 11pt; }
-          ul, ol { padding-right: 24px; margin-bottom: 14px; }
-          li { margin-bottom: 6px; }
           table { width: 100%; border-collapse: collapse; margin: 16px 0; }
           table, th, td { border: 1px solid #cbd5e1; }
           th, td { padding: 8px 12px; text-align: right; }
-          th { background: #f8fafc; font-weight: bold; }
-          blockquote { border-right: 4px solid #6366f1; padding: 8px 16px; background: #f1f5f9; margin: 16px 0; font-style: italic; }
+          th { background: #f1f5f9; font-weight: bold; }
+          blockquote { border-right: 4px solid #3b82f6; padding: 8px 14px; background: #f8fafc; margin: 14px 0; }
+          pre { background: #f1f5f9; padding: 12px; border-radius: 8px; font-family: monospace; direction: ltr; }
         </style>
       </head>
       <body>
@@ -196,31 +196,71 @@ export default function DocsManager({
     }, 400);
   };
 
-  // Insert Table helper
-  const handleInsertTable = () => {
+  // Advanced Table Builder
+  const handleInsertAdvancedTable = (rowsCount = 3, colsCount = 3) => {
+    let thead = '<tr>';
+    for (let c = 1; c <= colsCount; c++) {
+      thead += `<th style="padding: 10px 14px; border: 1px solid #30363d; background: #161b22; color: #f0f3f6; font-weight: bold;">ستون ${c}</th>`;
+    }
+    thead += '</tr>';
+
+    let tbody = '';
+    for (let r = 1; r <= rowsCount; r++) {
+      tbody += '<tr>';
+      for (let c = 1; c <= colsCount; c++) {
+        tbody += `<td style="padding: 8px 14px; border: 1px solid #21262d; color: #c9d1d9;">داده ${r}-${c}</td>`;
+      }
+      tbody += '</tr>';
+    }
+
     const tableHtml = `
-      <table style="width: 100%; border-collapse: collapse; margin: 12px 0;" border="1">
-        <thead>
-          <tr style="background: rgba(148, 163, 184, 0.2);">
-            <th style="padding: 8px; border: 1px solid #94a3b8;">ستون اول</th>
-            <th style="padding: 8px; border: 1px solid #94a3b8;">ستون دوم</th>
-            <th style="padding: 8px; border: 1px solid #94a3b8;">توضیحات</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td style="padding: 8px; border: 1px solid #94a3b8;">مورد ۱</td>
-            <td style="padding: 8px; border: 1px solid #94a3b8;">مقدار</td>
-            <td style="padding: 8px; border: 1px solid #94a3b8;">—</td>
-          </tr>
-        </tbody>
+      <table class="pensiv-doc-table" style="width: 100%; border-collapse: collapse; margin: 16px 0; border: 1px solid #30363d; border-radius: 8px; overflow: hidden;" dir="rtl">
+        <thead>${thead}</thead>
+        <tbody>${tbody}</tbody>
       </table>
-      <p></p>
+      <p><br></p>
     `;
     formatDoc('insertHTML', tableHtml);
+    setIsTableModalOpen(false);
   };
 
-  // Render directory tree
+  // Code Block Insertion
+  const handleInsertCodeBlock = () => {
+    const codeHtml = `
+      <pre style="background: #0d1117; border: 1px solid #30363d; border-radius: 8px; padding: 12px; font-family: monospace; font-size: 13px; color: #58a6ff; direction: ltr; overflow-x: auto; margin: 12px 0;"><code>// کد یا یادداشت فنی خود را اینجا وارد کنید...</code></pre>
+      <p></p>
+    `;
+    formatDoc('insertHTML', codeHtml);
+  };
+
+  // Callout Box Insertion
+  const handleInsertCallout = (type: 'info' | 'tip' | 'warning') => {
+    let bg = '#161b22';
+    let border = '#1f6feb';
+    let icon = 'ℹ️';
+    let label = 'نکته کلیدی:';
+
+    if (type === 'tip') {
+      border = '#238636';
+      icon = '💡';
+      label = 'راهکار مفید:';
+    } else if (type === 'warning') {
+      border = '#d29922';
+      icon = '⚠️';
+      label = 'هشدار مهم:';
+    }
+
+    const calloutHtml = `
+      <div style="background: ${bg}; border-right: 4px solid ${border}; border-radius: 8px; padding: 12px 16px; margin: 14px 0; border-top: 1px solid #21262d; border-bottom: 1px solid #21262d; border-left: 1px solid #21262d;">
+        <strong style="color: #f0f3f6; font-size: 13px;">${icon} ${label}</strong>
+        <p style="color: #8b949e; margin: 6px 0 0 0; font-size: 13px;">محتوای توضیحی جزوه...</p>
+      </div>
+      <p></p>
+    `;
+    formatDoc('insertHTML', calloutHtml);
+  };
+
+  // Directory Tree Render
   const renderTree = (parentId: string | null = null, depth = 0) => {
     const items = docs.filter(d => d.parentId === parentId);
     if (items.length === 0 && parentId !== null) return null;
@@ -233,15 +273,15 @@ export default function DocsManager({
             return (
               <div key={item.id} className="space-y-1">
                 <div 
-                  className="flex items-center justify-between p-2 rounded-xl hover:bg-stone-200/50 dark:hover:bg-white/5 cursor-pointer text-xs font-bold text-stone-700 dark:text-stone-300 group"
+                  className="flex items-center justify-between p-2 rounded-xl hover:bg-[#161b22] cursor-pointer text-xs font-semibold text-[#c9d1d9] group transition-colors"
                   style={{ marginRight: `${depth * 14}px` }}
                 >
                   <div 
                     onClick={() => toggleFolder(item.id)}
                     className="flex items-center gap-2 flex-1 overflow-hidden"
                   >
-                    {isExpanded ? <ChevronDown className="w-3.5 h-3.5 text-stone-400" /> : <ChevronRight className="w-3.5 h-3.5 text-stone-400" />}
-                    <Folder className="w-4 h-4 text-indigo-500 fill-indigo-500/20 shrink-0" />
+                    {isExpanded ? <ChevronDown className="w-3.5 h-3.5 text-[#8b949e]" /> : <ChevronRight className="w-3.5 h-3.5 text-[#8b949e]" />}
+                    <Folder className="w-4 h-4 text-[#58a6ff] shrink-0" />
                     <span className="truncate">{item.name}</span>
                   </div>
 
@@ -252,14 +292,18 @@ export default function DocsManager({
                         setNewItemType('file');
                         setIsNewItemModalOpen(true);
                       }}
-                      className="p-1 hover:bg-indigo-500/20 text-indigo-500 rounded"
-                      title="سند جدید در این پوشه"
+                      className="p-1 text-[#8b949e] hover:text-[#58a6ff]"
+                      title="افزودن فایل در این پوشه"
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
                     <button
-                      onClick={() => onDeleteDocItem(item.id)}
-                      className="p-1 hover:bg-rose-500/20 text-stone-400 hover:text-rose-500 rounded"
+                      onClick={() => {
+                        if (confirm(`آیا از حذف پوشه «${item.name}» مطمئن هستید؟`)) {
+                          onDeleteDocItem(item.id);
+                        }
+                      }}
+                      className="p-1 text-[#8b949e] hover:text-[#f85149]"
                       title="حذف پوشه"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -271,34 +315,34 @@ export default function DocsManager({
               </div>
             );
           } else {
-            const isSelected = selectedDocId === item.id;
+            const isSelected = item.id === selectedDocId;
             return (
               <div
                 key={item.id}
                 onClick={() => setSelectedDocId(item.id)}
-                className={`flex items-center justify-between p-2 rounded-xl cursor-pointer text-xs transition-all group ${
-                  isSelected
-                    ? 'bg-indigo-600 text-white font-bold shadow-xs'
-                    : 'text-stone-650 dark:text-stone-300 hover:bg-stone-200/50 dark:hover:bg-white/5'
+                className={`flex items-center justify-between p-2 rounded-xl cursor-pointer text-xs transition-colors group ${
+                  isSelected 
+                    ? 'bg-[#1f2637] text-[#58a6ff] border border-[#2d3a52] font-semibold' 
+                    : 'text-[#8b949e] hover:bg-[#161b22] hover:text-[#f0f3f6]'
                 }`}
-                style={{ marginRight: `${depth * 14}px` }}
+                style={{ marginRight: `${depth * 14 + 10}px` }}
               >
                 <div className="flex items-center gap-2 flex-1 overflow-hidden">
-                  <FileText className={`w-4 h-4 shrink-0 ${isSelected ? 'text-white' : 'text-stone-400'}`} />
+                  <FileText className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#58a6ff]' : 'text-[#8b949e]'}`} />
                   <span className="truncate">{item.name}</span>
                 </div>
 
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    onDeleteDocItem(item.id);
+                    if (confirm(`آیا از حذف سند «${item.name}» مطمئن هستید؟`)) {
+                      onDeleteDocItem(item.id);
+                    }
                   }}
-                  className={`p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity ${
-                    isSelected ? 'hover:bg-white/20 text-white' : 'text-stone-400 hover:text-rose-500 hover:bg-rose-500/10'
-                  }`}
+                  className="p-1 text-[#8b949e] hover:text-[#f85149] opacity-0 group-hover:opacity-100 transition-opacity"
                   title="حذف سند"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="w-3 h-3" />
                 </button>
               </div>
             );
@@ -309,19 +353,17 @@ export default function DocsManager({
   };
 
   return (
-    <div className="space-y-6 pb-12 animate-fade-in" id="docs-manager-view">
-      {/* TOP HEADER */}
-      <div className="glass-card p-6 rounded-2xl border border-stone-200/60 dark:border-white/10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl md:text-2xl font-black text-stone-900 dark:text-stone-100 flex items-center gap-2.5">
-            <div className="p-2 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-xl">
-              <FileText className="w-5 h-5" />
-            </div>
-            سیستم جزوه‌نویسی و ادیتور اسناد
-          </h1>
-          <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
-            ویرایشگر قدرتمند متنی به سبک ورد، سازمان‌دهی دایرکتوری درختی، ذخیره دیتابیس و خروجی PDF
-          </p>
+    <div className="space-y-5 pb-16" id="docs-manager-view" dir="rtl">
+      {/* HEADER SECTION - ANTIGRAVITY STYLE */}
+      <div className="p-5 bg-[#12151c] border border-[#232733] rounded-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl">
+        <div className="flex items-center gap-3">
+          <div className="p-3 bg-[#1e2330] text-[#58a6ff] rounded-xl border border-[#2f374a]">
+            <FileText className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="text-base font-bold text-[#f0f3f6]">محیط جزوه‌نویسی و ادیتور اسناد</h1>
+            <p className="text-xs text-[#8b949e] mt-0.5">ویرایشگر متنی غنی به همراه جداول، نقل‌قول، بلوک کد و خروجی PDF</p>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -331,9 +373,9 @@ export default function DocsManager({
               setNewItemType('folder');
               setIsNewItemModalOpen(true);
             }}
-            className="px-3 py-2 glass-btn rounded-xl text-xs font-bold text-stone-700 dark:text-stone-200 flex items-center gap-1.5"
+            className="px-3 py-2 bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-[#30363d] transition-all cursor-pointer"
           >
-            <FolderPlus className="w-4 h-4 text-indigo-500" />
+            <FolderPlus className="w-4 h-4 text-[#58a6ff]" />
             <span>پوشه جدید</span>
           </button>
           <button
@@ -342,7 +384,7 @@ export default function DocsManager({
               setNewItemType('file');
               setIsNewItemModalOpen(true);
             }}
-            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md active:scale-95 transition-all"
+            className="px-4 py-2 bg-[#1f6feb] hover:bg-[#388bfd] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-md active:scale-95 transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>سند جدید</span>
@@ -350,21 +392,20 @@ export default function DocsManager({
         </div>
       </div>
 
-      {/* MAIN TWO-COLUMN WORKSPACE */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* SIDEBAR: DIRECTORY TREE */}
-        <div className="lg:col-span-4 xl:col-span-3 glass-card rounded-2xl border border-stone-200/60 dark:border-white/10 p-4">
-          <div className="flex items-center justify-between pb-3 mb-3 border-b border-stone-200/60 dark:border-white/10">
-            <div className="text-xs font-bold text-stone-850 dark:text-stone-100 flex items-center gap-2">
-              <Folder className="w-4 h-4 text-indigo-500" />
-              <span>دایرکتوری فایل‌ها و جزوات</span>
+      {/* TWO COLUMN WORKSPACE */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* SIDEBAR: TREE */}
+        <div className="lg:col-span-4 xl:col-span-3 p-4 bg-[#12151c] border border-[#232733] rounded-2xl shadow-xl">
+          <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#21262d]">
+            <div className="text-xs font-bold text-[#f0f3f6] flex items-center gap-2">
+              <Folder className="w-4 h-4 text-[#58a6ff]" />
+              <span>پوشه‌ها و جزوات</span>
             </div>
           </div>
 
-          {/* Tree View */}
-          <div className="space-y-1 max-h-[600px] overflow-y-auto">
+          <div className="space-y-1 max-h-[640px] overflow-y-auto custom-scrollbar">
             {docs.length === 0 ? (
-              <div className="text-center py-8 text-xs text-stone-400">
+              <div className="text-center py-10 text-xs text-[#8b949e]">
                 هیچ فایلی ایجاد نشده است.
               </div>
             ) : (
@@ -373,39 +414,39 @@ export default function DocsManager({
           </div>
         </div>
 
-        {/* MAIN: WORD-LIKE RICH TEXT EDITOR */}
+        {/* MAIN: EDITOR */}
         <div className="lg:col-span-8 xl:col-span-9 flex flex-col gap-4">
           {currentDoc && currentDoc.type === 'file' ? (
-            <div className="glass-card rounded-2xl border border-stone-200/60 dark:border-white/10 overflow-hidden flex flex-col shadow-sm">
-              {/* Document Header & Title */}
-              <div className="p-4 border-b border-stone-200/60 dark:border-white/10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white/40 dark:bg-black/20">
+            <div className="bg-[#12151c] border border-[#232733] rounded-2xl overflow-hidden flex flex-col shadow-xl">
+              {/* Document Title & Actions */}
+              <div className="p-4 border-b border-[#21262d] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#161b22]">
                 <input
                   type="text"
                   value={docTitle}
                   onChange={(e) => setDocTitle(e.target.value)}
                   onBlur={handleTitleBlur}
-                  className="text-base font-black bg-transparent border-0 text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-0 flex-1"
+                  className="text-base font-bold bg-transparent border-0 text-[#f0f3f6] focus:outline-none flex-1"
                   placeholder="عنوان سند..."
                 />
 
                 <div className="flex items-center gap-2 justify-end">
-                  <span className="text-[11px] text-stone-400 font-mono">
+                  <span className="text-[11px] text-[#8b949e] font-mono px-2 py-0.5 rounded bg-[#0d1117] border border-[#21262d]">
                     {saveStatus}
                   </span>
 
                   <button
                     onClick={handleExportTxt}
-                    className="px-3 py-1.5 glass-btn rounded-xl text-xs font-bold text-stone-700 dark:text-stone-200 flex items-center gap-1.5"
-                    title="دانلود فایل متن بدون فرمت"
+                    className="px-3 py-1.5 bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] rounded-xl text-xs font-medium border border-[#30363d] flex items-center gap-1.5 transition-all cursor-pointer"
+                    title="دانلود فایل .txt"
                   >
-                    <Download className="w-3.5 h-3.5 text-stone-500" />
+                    <Download className="w-3.5 h-3.5 text-[#58a6ff]" />
                     <span>خروجی .txt</span>
                   </button>
 
                   <button
                     onClick={handlePrintPdf}
-                    className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95"
-                    title="چاپ یا ذخیره به صورت PDF"
+                    className="px-3.5 py-1.5 bg-[#1f6feb] hover:bg-[#388bfd] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer"
+                    title="خروجی PDF / پرینت"
                   >
                     <Printer className="w-3.5 h-3.5" />
                     <span>خروجی PDF</span>
@@ -413,63 +454,63 @@ export default function DocsManager({
                 </div>
               </div>
 
-              {/* WORD RIBBON / TOOLBAR */}
-              <div className="p-2 border-b border-stone-200/60 dark:border-white/10 flex items-center gap-1 flex-wrap bg-stone-100/60 dark:bg-stone-900/60">
-                {/* Paragraph Styles */}
+              {/* ADVANCED TOOLBAR (RIBBON) */}
+              <div className="p-2 border-b border-[#21262d] flex items-center gap-1 flex-wrap bg-[#0d1117]">
+                {/* Paragraph Headings */}
                 <select
                   onChange={(e) => formatDoc('formatBlock', e.target.value)}
-                  className="px-2 py-1 text-xs font-bold rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-white/10 text-stone-700 dark:text-stone-200 focus:outline-none"
+                  className="px-2.5 py-1 text-xs font-medium rounded-lg bg-[#161b22] border border-[#30363d] text-[#c9d1d9] focus:border-[#58a6ff] cursor-pointer"
                   defaultValue="p"
                 >
                   <option value="p">پاراگراف عادی</option>
-                  <option value="h1">سرتیتر بزرگ (H1)</option>
-                  <option value="h2">سرتیتر دوم (H2)</option>
-                  <option value="h3">سرتیتر سوم (H3)</option>
+                  <option value="h1">سرتیتر ۱ (بزرگ)</option>
+                  <option value="h2">سرتیتر ۲ (متوسط)</option>
+                  <option value="h3">سرتیتر ۳ (کوچک)</option>
                 </select>
 
-                <div className="w-[1px] h-5 bg-stone-300 dark:bg-white/10 mx-1" />
+                <div className="w-[1px] h-4 bg-[#30363d] mx-1" />
 
-                {/* Bold, Italic, Underline, Strike */}
+                {/* Basic Format */}
                 <button
                   type="button"
                   onClick={() => formatDoc('bold')}
-                  className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300 font-bold"
-                  title="ضخیم (Ctrl+B)"
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
+                  title="ضخیم (Bold)"
                 >
                   <Bold className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => formatDoc('italic')}
-                  className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300"
-                  title="مورب (Ctrl+I)"
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
+                  title="مورب (Italic)"
                 >
                   <Italic className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => formatDoc('underline')}
-                  className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300"
-                  title="خط زیرین (Ctrl+U)"
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
+                  title="خط زیرین (Underline)"
                 >
                   <Underline className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => formatDoc('strikeThrough')}
-                  className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300"
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="خط‌خورده"
                 >
                   <Strikethrough className="w-4 h-4" />
                 </button>
 
-                <div className="w-[1px] h-5 bg-stone-300 dark:bg-white/10 mx-1" />
+                <div className="w-[1px] h-4 bg-[#30363d] mx-1" />
 
                 {/* Alignment */}
                 <button
                   type="button"
                   onClick={() => formatDoc('justifyRight')}
-                  className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300"
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="راست‌چین"
                 >
                   <AlignRight className="w-4 h-4" />
@@ -477,7 +518,7 @@ export default function DocsManager({
                 <button
                   type="button"
                   onClick={() => formatDoc('justifyCenter')}
-                  className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300"
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="وسط‌چین"
                 >
                   <AlignCenter className="w-4 h-4" />
@@ -485,27 +526,19 @@ export default function DocsManager({
                 <button
                   type="button"
                   onClick={() => formatDoc('justifyLeft')}
-                  className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300"
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="چپ‌چین"
                 >
                   <AlignLeft className="w-4 h-4" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => formatDoc('justifyFull')}
-                  className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300"
-                  title="تراز کامل"
-                >
-                  <AlignJustify className="w-4 h-4" />
-                </button>
 
-                <div className="w-[1px] h-5 bg-stone-300 dark:bg-white/10 mx-1" />
+                <div className="w-[1px] h-4 bg-[#30363d] mx-1" />
 
-                {/* Lists & Insert */}
+                {/* Lists */}
                 <button
                   type="button"
                   onClick={() => formatDoc('insertUnorderedList')}
-                  className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300"
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="لیست نشانه‌دار"
                 >
                   <List className="w-4 h-4" />
@@ -513,31 +546,56 @@ export default function DocsManager({
                 <button
                   type="button"
                   onClick={() => formatDoc('insertOrderedList')}
-                  className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300"
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="لیست شماره‌دار"
                 >
                   <ListOrdered className="w-4 h-4" />
                 </button>
+
+                <div className="w-[1px] h-4 bg-[#30363d] mx-1" />
+
+                {/* TABLES & CALLOUTS & CODE */}
+                <button
+                  type="button"
+                  onClick={() => setIsTableModalOpen(true)}
+                  className="p-1.5 rounded-lg bg-[#1f6feb]/20 text-[#58a6ff] hover:bg-[#1f6feb]/30 border border-[#1f6feb]/40 transition-colors cursor-pointer flex items-center gap-1 px-2"
+                  title="افزودن جدول استاندارد"
+                >
+                  <Table className="w-4 h-4" />
+                  <span className="text-[11px] font-bold">جدول</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleInsertCodeBlock}
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
+                  title="بلوک کد (Code Block)"
+                >
+                  <Code className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleInsertCallout('info')}
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#58a6ff] hover:text-white transition-colors cursor-pointer"
+                  title="کادر نکته کلیدی"
+                >
+                  <Info className="w-4 h-4" />
+                </button>
+
                 <button
                   type="button"
                   onClick={() => formatDoc('formatBlock', 'blockquote')}
-                  className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300"
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="نقل قول"
                 >
                   <Quote className="w-4 h-4" />
                 </button>
-                <button
-                  type="button"
-                  onClick={handleInsertTable}
-                  className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300"
-                  title="افزودن جدول"
-                >
-                  <Table className="w-4 h-4" />
-                </button>
+
                 <button
                   type="button"
                   onClick={() => formatDoc('insertHorizontalRule')}
-                  className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300"
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="خط جداکننده افقی"
                 >
                   <SplitSquareVertical className="w-4 h-4" />
@@ -545,73 +603,135 @@ export default function DocsManager({
               </div>
 
               {/* EDITOR PAPER CANVAS */}
-              <div className="p-8 min-h-[500px] max-h-[700px] overflow-y-auto bg-white/70 dark:bg-stone-950/60 text-stone-900 dark:text-stone-100">
+              <div className="p-8 min-h-[520px] max-h-[700px] overflow-y-auto bg-[#0a0c10] text-[#c9d1d9] custom-scrollbar">
                 <div
                   ref={editorRef}
                   contentEditable
                   onInput={handleEditorChange}
-                  className="outline-none min-h-[460px] prose dark:prose-invert max-w-none text-right font-sans text-sm leading-relaxed"
+                  className="outline-none min-h-[480px] max-w-none text-right font-sans text-sm leading-relaxed"
                   style={{ direction: 'rtl' }}
                 />
               </div>
 
               {/* Footer status bar */}
-              <div className="px-4 py-2 bg-stone-100/60 dark:bg-stone-900/60 border-t border-stone-200/60 dark:border-white/10 text-[11px] text-stone-500 dark:text-stone-400 flex items-center justify-between">
-                <span>زبان سند: فارسی (RTL)</span>
+              <div className="px-4 py-2.5 bg-[#0d1117] border-t border-[#21262d] text-[11px] text-[#8b949e] flex items-center justify-between">
+                <span>محیط جزوه‌نویسی مهندسی | RTL</span>
                 <span>آخرین ویرایش: {currentDoc.updatedAt}</span>
               </div>
             </div>
           ) : (
-            <div className="glass-card p-12 text-center rounded-2xl border border-stone-200/60 dark:border-white/10">
-              <FileText className="w-12 h-12 text-indigo-400 mx-auto mb-3 opacity-50" />
-              <h3 className="text-base font-bold text-stone-700 dark:text-stone-300">هیچ سندی انتخاب نشده است</h3>
-              <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">یک سند از منوی درختی سمت راست انتخاب کنید یا یک سند تازه بسازید.</p>
+            <div className="p-14 text-center bg-[#12151c] border border-dashed border-[#232733] rounded-2xl">
+              <FileText className="w-12 h-12 text-[#2f374a] mx-auto mb-3" />
+              <h3 className="text-sm font-semibold text-[#c9d1d9]">هیچ سندی انتخاب نشده است</h3>
+              <p className="text-xs text-[#8b949e] mt-1">یک سند از منوی سمت راست انتخاب کنید یا سند جدیدی ایجاد نمایید.</p>
               <button
                 onClick={() => {
                   setNewItemType('file');
                   setIsNewItemModalOpen(true);
                 }}
-                className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
+                className="mt-4 px-4 py-2 bg-[#1f6feb] text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
               >
                 <Plus className="w-4 h-4" />
-                ایجاد سند جزوه جدید
+                ایجاد جزوه جدید
               </button>
             </div>
           )}
         </div>
       </div>
 
+      {/* MODAL: INSERT TABLE */}
+      {isTableModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-blur">
+          <div className="bg-[#161b22] border border-[#30363d] rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+            <h3 className="text-sm font-bold text-[#f0f3f6] flex items-center gap-2 border-b border-[#21262d] pb-3">
+              <Table className="w-4 h-4 text-[#58a6ff]" />
+              تنظیمات جدول جدید
+            </h3>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#8b949e] flex items-center gap-1">
+                  <Rows className="w-3.5 h-3.5 text-[#58a6ff]" />
+                  تعداد سطرها:
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="20"
+                  value={tableRows}
+                  onChange={(e) => setTableRows(Math.max(1, parseInt(e.target.value) || 1))}
+                  className="w-full px-3 py-2 bg-[#0d1117] border border-[#30363d] rounded-xl text-xs font-mono text-[#c9d1d9] outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#8b949e] flex items-center gap-1">
+                  <Columns className="w-3.5 h-3.5 text-[#58a6ff]" />
+                  تعداد ستون‌ها:
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="10"
+                  value={tableCols}
+                  onChange={(e) => setTableCols(Math.max(1, parseInt(e.target.value) || 1))}
+                  className="w-full px-3 py-2 bg-[#0d1117] border border-[#30363d] rounded-xl text-xs font-mono text-[#c9d1d9] outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#21262d]">
+              <button
+                type="button"
+                onClick={() => setIsTableModalOpen(false)}
+                className="px-3.5 py-1.5 bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] text-xs font-medium rounded-xl cursor-pointer"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                onClick={() => handleInsertAdvancedTable(tableRows, tableCols)}
+                className="px-4 py-1.5 bg-[#1f6feb] hover:bg-[#388bfd] text-white text-xs font-semibold rounded-xl cursor-pointer shadow-sm"
+              >
+                درج جدول
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MODAL: NEW ITEM (FILE OR FOLDER) */}
       {isNewItemModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-blur">
-          <div className="modal-card rounded-2xl max-w-md w-full p-6 animate-scale-in">
-            <h3 className="text-base font-bold pb-3 border-b border-stone-200 dark:border-stone-800">
-              {newItemType === 'folder' ? 'ایجاد پوشه جدید' : 'ایجاد سند و جزوه جدید'}
+          <div className="bg-[#161b22] border border-[#30363d] rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <h3 className="text-sm font-bold text-[#f0f3f6] pb-3 border-b border-[#21262d]">
+              {newItemType === 'folder' ? 'ایجاد پوشه جدید' : 'ایجاد جزوه و سند جدید'}
             </h3>
 
-            <form onSubmit={handleCreateSubmit} className="space-y-4 pt-4">
+            <form onSubmit={handleCreateSubmit} className="space-y-4 pt-1">
               <div>
-                <label className="block text-xs font-bold mb-1">نوع آیتم</label>
+                <label className="block text-xs font-medium text-[#8b949e] mb-1.5">نوع آیتم</label>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setNewItemType('file')}
-                    className={`flex-1 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border ${
+                    className={`flex-1 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
                       newItemType === 'file' 
-                        ? 'bg-indigo-600 text-white border-indigo-600' 
-                        : 'border-stone-300 dark:border-stone-700 text-stone-600 dark:text-stone-300'
+                        ? 'bg-[#1f2637] text-[#58a6ff] border-[#2d3a52]' 
+                        : 'bg-[#0d1117] text-[#8b949e] border-[#30363d]'
                     }`}
                   >
                     <FileText className="w-4 h-4" />
-                    <span>سند جزوه (.doc)</span>
+                    <span>سند جزوه</span>
                   </button>
+
                   <button
                     type="button"
                     onClick={() => setNewItemType('folder')}
-                    className={`flex-1 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border ${
+                    className={`flex-1 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
                       newItemType === 'folder' 
-                        ? 'bg-indigo-600 text-white border-indigo-600' 
-                        : 'border-stone-300 dark:border-stone-700 text-stone-600 dark:text-stone-300'
+                        ? 'bg-[#1f2637] text-[#58a6ff] border-[#2d3a52]' 
+                        : 'bg-[#0d1117] text-[#8b949e] border-[#30363d]'
                     }`}
                   >
                     <Folder className="w-4 h-4" />
@@ -621,44 +741,33 @@ export default function DocsManager({
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1">نام *</label>
+                <label className="block text-xs font-medium text-[#8b949e] mb-1.5">
+                  نام {newItemType === 'folder' ? 'پوشه' : 'سند'}
+                </label>
                 <input
                   type="text"
-                  required
                   value={newItemName}
-                  onChange={e => setNewItemName(e.target.value)}
-                  placeholder={newItemType === 'folder' ? 'مثال: جزوات نیم‌سال اول' : 'مثال: درس هوش مصنوعی'}
-                  className="w-full px-3 py-2 rounded-xl text-xs border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 focus:outline-none"
+                  onChange={(e) => setNewItemName(e.target.value)}
+                  placeholder={newItemType === 'folder' ? 'مثال: جزوات هوش مصنوعی' : 'مثال: جلسه اول یادگیری عمیق'}
+                  className="w-full px-3.5 py-2.5 bg-[#0d1117] border border-[#30363d] focus:border-[#58a6ff] rounded-xl text-xs text-[#c9d1d9] outline-none"
+                  autoFocus
+                  required
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold mb-1">پوشه والد</label>
-                <select
-                  value={newItemParentId || ''}
-                  onChange={e => setNewItemParentId(e.target.value || null)}
-                  className="w-full px-3 py-2 rounded-xl text-xs border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
-                >
-                  <option value="">دایرکتوری ریشه (Root)</option>
-                  {docs.filter(d => d.type === 'folder').map(f => (
-                    <option key={f.id} value={f.id}>{f.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-stone-200 dark:border-stone-800">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#21262d]">
                 <button
                   type="button"
                   onClick={() => setIsNewItemModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
+                  className="px-4 py-2 bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] rounded-xl text-xs font-semibold cursor-pointer"
                 >
                   انصراف
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-md"
+                  className="px-5 py-2 bg-[#1f6feb] hover:bg-[#388bfd] text-white rounded-xl text-xs font-semibold cursor-pointer shadow-sm"
                 >
-                  ایجاد در دایرکتوری
+                  ایجاد
                 </button>
               </div>
             </form>

@@ -23,7 +23,7 @@ import {
   isEventOccurringOnDate, isEventCompletedOnDate, isEventCompleted,
   getOverdueEvents, DEFAULT_DASHBOARD_WIDGETS
 } from '../utils';
-import { getGeminiApiKey, apiFetch } from '../lib/secureKey';
+import { apiFetch } from '../lib/secureKey';
 
 interface DashboardProps {
   state: AppState;
@@ -48,7 +48,7 @@ interface DashboardProps {
   onNextTrack: () => void;
   onPrevTrack: () => void;
   setView: (view: string) => void;
-  openAssistant: () => void;
+  openAssistant?: () => void;
   onUpdateDashboardWidgets?: (widgets: DashboardWidgetConfig[]) => void;
 }
 
@@ -64,7 +64,6 @@ export default function Dashboard({
   onNextTrack,
   onPrevTrack,
   setView,
-  openAssistant,
   onUpdateDashboardWidgets
 }: DashboardProps) {
   // Live Clock & Persian Calendar
@@ -513,41 +512,33 @@ export default function Dashboard({
   const [aiSuggestion, setAiSuggestion] = useState<string>('در حال تحلیل عادات روزانه و دریافت راهنمایی هوشمندانه...');
   const [loadingSuggestion, setLoadingSuggestion] = useState(false);
 
-  // Fetch AI suggestion on load or state update
+  // Thought / Motivational quote on state update
   useEffect(() => {
-    async function fetchSuggestion() {
+    function fetchSuggestion() {
       setLoadingSuggestion(true);
       try {
         const todayStr = getTodayStr();
         const habitsCount = state.habits.length;
         const completedCount = state.habits.filter(h => h.history[todayStr]).length;
         const focusCount = state.focusSessions.filter(s => s.date === todayStr && s.completed).length;
-        
-        const latestJournal = state.journals.length > 0 ? state.journals[state.journals.length - 1] : null;
 
-        const geminiKey = await getGeminiApiKey();
-        const res = await apiFetch('/api/ai/suggestion', {
-          method: 'POST',
-          headers: { 
-            'Content-Type': 'application/json',
-            ...(geminiKey ? { 'x-gemini-api-key': geminiKey } : {})
-          },
-          body: JSON.stringify({
-            habitsCount,
-            completedCount,
-            focusCount,
-            latestMood: latestJournal?.mood,
-            latestJournalTitle: latestJournal?.title
-          })
-        });
-        const data = await res.json();
-        if (data.suggestion) {
-          setAiSuggestion(data.suggestion);
+        const quotes = [
+          "مراقب گام‌های کوچک خود باش؛ آن‌ها در بلندمدت تفاوت‌های بزرگ خلق می‌کنند.",
+          "تمرکز عمیق، قدرت پنهان ذهن در دنیای حواس‌پرتی‌هاست.",
+          "تداوم و نظم کوچک روزانه، قوی‌تر از انگیزه‌های زودگذر است.",
+          "هر عادت مثبت، ساختمانی از آینده هوشمندانه شماست.",
+          "آرامش ذهن از پذیرش اکنون و تمرکز روی عمل بعدی آغاز می‌شود."
+        ];
+
+        if (completedCount > 0 && completedCount === habitsCount) {
+          setAiSuggestion('فوق‌العاده است! تمام عادات روزمره امروز تکمیل شده‌اند.');
+        } else if (focusCount > 2) {
+          setAiSuggestion('تمرکز عالی امروز! استراحت کوتاه و نوشیدن آب را فراموش نکنید.');
         } else {
-          setAiSuggestion('مراقب گام‌های کوچک خود باش؛ آن‌ها در بلندمدت تفاوت‌های بزرگ خلق می‌کنند.');
+          const randomIndex = Math.floor(Math.random() * quotes.length);
+          setAiSuggestion(quotes[randomIndex]);
         }
       } catch (err) {
-        console.error(err);
         setAiSuggestion('مراقب گام‌های کوچک خود باش؛ آن‌ها در بلندمدت تفاوت‌های بزرگ خلق می‌کنند.');
       } finally {
         setLoadingSuggestion(false);

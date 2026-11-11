@@ -74,21 +74,44 @@ export interface FocusSession {
   timestamp: string;
 }
 
-export type AppSkin = 'classic' | 'darktech' | 'liquidglass' | 'glassmorphism' | 'neumorphism';
+export type AppSkin = 'antigravity' | 'classic' | 'darktech' | 'liquidglass' | 'glassmorphism' | 'neumorphism';
+
+export type AppModuleId = 
+  | 'habits'
+  | 'journals'
+  | 'planner'
+  | 'tasks'
+  | 'focus'
+  | 'books'
+  | 'goals'
+  | 'mindmaps'
+  | 'notes'
+  | 'docs'
+  | 'finance'
+  | 'crm'
+  | 'player'
+  | 'mcp';
+
+export interface MCPServerConfig {
+  id: string;
+  name: string;
+  transport: 'stdio' | 'sse' | 'http';
+  command?: string;
+  args?: string[];
+  url?: string;
+  env?: Record<string, string>;
+  enabled: boolean;
+  status?: 'connected' | 'disconnected' | 'error';
+  lastPing?: string;
+  description?: string;
+}
 
 export interface Settings {
   theme: 'light' | 'dark' | 'auto';
   skin?: AppSkin;
   userName: string;
-  aiTone?: 'poetic' | 'practical' | 'concise';
-  aiEnabled?: boolean;
-  /** @deprecated The Gemini key now lives in the OS credential store (src/lib/secureKey.ts).
-   * Only read once from old backups for migration; never written. See migrateAndStripLegacyApiKey. */
-  customApiKey?: string;
   notificationsEnabled?: boolean;
-  googleDriveClientId?: string;
-  googleDriveSyncEnabled?: boolean;
-  googleDriveLastSync?: string;
+  enabledModules?: Partial<Record<AppModuleId, boolean>>;
   isProUnlocked?: boolean;
   syncDirectoryName?: string;
   syncDirectoryPath?: string;
@@ -333,6 +356,7 @@ export interface AppState {
   crmCustomers?: CRMCustomer[];
   crmOrders?: CRMOrder[];
   docs?: DocFileItem[];
+  mcpServers?: MCPServerConfig[];
   dashboardWidgets?: DashboardWidgetConfig[];
   settings: Settings;
 }

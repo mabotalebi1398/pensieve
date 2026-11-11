@@ -20,14 +20,14 @@ interface MindMapProps {
 }
 
 const COLOR_OPTIONS = [
-  '#69818D', // Slate Teal (Theme accent)
-  '#2D4A53', // Muted Teal (Theme border)
-  '#8b5cf6', // Purple
-  '#6366f1', // Indigo
-  '#10b981', // Emerald
-  '#f59e0b', // Amber
-  '#ec4899', // Rose
-  '#06b6d4', // Cyan
+  '#388bfd', // Antigravity Blue
+  '#3fb950', // Emerald Green
+  '#a371f7', // Purple
+  '#d29922', // Amber Gold
+  '#f85149', // Coral Red
+  '#56d4dd', // Cyan
+  '#db61a2', // Pink Rose
+  '#8b949e', // Steel Gray
 ];
 
 // Helper: Extract YouTube video id
@@ -1021,19 +1021,19 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
             onMouseDown={handleCanvasMouseDown}
             onMouseMove={handleCanvasMouseMove}
             onMouseUp={handleCanvasMouseUp}
-            className="relative w-full h-[calc(100vh-140px)] min-h-[660px] rounded-2xl glass-card border border-[#2D4A53]/70 bg-[#0D1F23] overflow-hidden flex flex-col lg:flex-row select-none"
+            className="relative w-full h-[calc(100vh-140px)] min-h-[660px] rounded-2xl border border-[#21262d] bg-[#0a0c10] overflow-hidden flex flex-col lg:flex-row select-none shadow-2xl"
           >
             {/* ===================================================================
                PART 1: 80% MIND MAP CANVAS
                =================================================================== */}
             <div className={`${isResourcesPanelOpen ? 'w-full lg:w-[80%]' : 'w-full'} h-full relative overflow-hidden flex flex-col`}>
               
-              {/* Background Canvas Grid Pattern */}
+              {/* Background Canvas Grid Pattern - Antigravity Engineering Blueprint */}
               <div 
-                className="absolute inset-0 pointer-events-none opacity-20"
+                className="absolute inset-0 pointer-events-none opacity-40"
                 style={{
-                  backgroundImage: 'radial-gradient(#69818D 1px, transparent 1px)',
-                  backgroundSize: '24px 24px',
+                  backgroundImage: 'radial-gradient(#21262d 1.5px, transparent 1.5px)',
+                  backgroundSize: '22px 22px',
                   backgroundPosition: `${panOffset.x}px ${panOffset.y}px`
                 }}
               />
@@ -1051,9 +1051,13 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                 <svg className="absolute inset-0 w-[4000px] h-[4000px] pointer-events-none overflow-visible">
                   <defs>
                     <linearGradient id="curveGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#2D4A53" stopOpacity="0.8" />
-                      <stop offset="100%" stopColor="#69818D" stopOpacity="0.8" />
+                      <stop offset="0%" stopColor="#1f6feb" stopOpacity="0.8" />
+                      <stop offset="100%" stopColor="#388bfd" stopOpacity="0.8" />
                     </linearGradient>
+                    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+                      <feGaussianBlur stdDeviation="2" result="blur" />
+                      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                    </filter>
                   </defs>
 
                   {activeMap?.nodes.map((node) => {
@@ -1062,24 +1066,40 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                     if (!parent) return null;
 
                     const px = parent.x ?? 550;
-                    const py = (parent.y ?? 100) + 24;
+                    const py = (parent.y ?? 100) + 26;
                     const nx = node.x ?? 550;
-                    const ny = node.y ?? 200;
+                    const ny = (node.y ?? 200) - 26;
 
-                    const midY = (py + ny) / 2;
-                    const pathData = `M ${px} ${py} C ${px} ${midY}, ${nx} ${midY}, ${nx} ${ny}`;
+                    const dx = Math.abs(nx - px);
+                    const dy = Math.abs(ny - py);
+                    const curveFactor = Math.max(35, Math.min(120, dy * 0.5));
+                    
+                    const pathData = `M ${px} ${py} C ${px} ${py + curveFactor}, ${nx} ${ny - curveFactor}, ${nx} ${ny}`;
+                    const strokeColor = node.color || '#388bfd';
 
                     return (
                       <g key={`edge-${parent.id}-${node.id}`}>
+                        {/* Soft Outer Ambient Glow Line */}
                         <path
                           d={pathData}
                           fill="none"
-                          stroke={node.color || '#2D4A53'}
-                          strokeWidth="2.5"
-                          strokeOpacity="0.65"
-                          strokeDasharray={node.completed ? 'none' : '4,4'}
+                          stroke={strokeColor}
+                          strokeWidth="5"
+                          strokeOpacity="0.15"
                         />
-                        <circle cx={nx} cy={ny} r="3.5" fill={node.color || '#69818D'} />
+                        {/* Main Crisp Connection Path */}
+                        <path
+                          d={pathData}
+                          fill="none"
+                          stroke={strokeColor}
+                          strokeWidth="2.5"
+                          strokeOpacity={node.completed ? "0.9" : "0.75"}
+                          strokeDasharray={node.completed ? 'none' : '5,4'}
+                        />
+                        {/* Parent Output Port Handle */}
+                        <circle cx={px} cy={py} r="4" fill="#161b22" stroke={strokeColor} strokeWidth="2" />
+                        {/* Child Input Port Handle */}
+                        <circle cx={nx} cy={ny} r="4" fill={strokeColor} stroke="#0d1117" strokeWidth="1.5" />
                       </g>
                     );
                   })}
@@ -1090,24 +1110,25 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                   const isSelected = selectedNodeId === node.id;
                   const isRoot = node.parentId === null;
                   const nodeResourcesCount = getNodeResourceCount(node.id);
+                  const nodeColor = node.color || '#388bfd';
 
                   return (
                     <div
                       key={node.id}
                       onMouseDown={(e) => handleNodeMouseDown(e, node)}
-                      className={`mindmap-node-card absolute cursor-pointer transition-shadow rounded-2xl p-3 flex flex-col gap-1.5 shadow-xl ${
+                      className={`mindmap-node-card absolute cursor-pointer transition-all rounded-xl p-3 flex flex-col gap-1.5 shadow-xl ${
                         isSelected 
-                          ? 'ring-2 ring-[#69818D] ring-offset-2 ring-offset-[#0D1F23] scale-[1.03] z-20 shadow-2xl' 
-                          : 'z-10 hover:border-[#69818D]/70'
+                          ? 'ring-2 ring-[#388bfd] ring-offset-2 ring-offset-[#0a0c10] scale-[1.03] z-20 shadow-2xl' 
+                          : 'z-10 hover:border-[#58a6ff]/70'
                       }`}
                       style={{
                         left: `${node.x ?? 550}px`,
                         top: `${node.y ?? 100}px`,
                         transform: 'translate(-50%, -50%)',
                         minWidth: isRoot ? '180px' : '150px',
-                        backgroundColor: '#132E35',
-                        border: `1.5px solid ${node.color || '#2D4A53'}`,
-                        color: '#AFB3B7'
+                        backgroundColor: '#161b22',
+                        border: `1.5px solid ${isSelected ? '#388bfd' : nodeColor}`,
+                        color: '#f0f3f6'
                       }}
                     >
                       {/* Top Bar: Checkbox + Color tag + Resources indicator */}

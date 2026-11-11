@@ -8,7 +8,7 @@ import {
   Sparkles, Flame, Calendar, Clock, Smile, BookOpen, Music, 
   Settings as SettingsIcon, Brain, LayoutDashboard, Menu, X, 
   Sun, Moon, ShieldAlert, ChevronLeft, ChevronRight, BookMarked,
-  Target, Network, StickyNote, Wallet, Bell, Lock, Briefcase, CheckSquare, FileText
+  Target, Network, StickyNote, Wallet, Bell, Lock, Briefcase, CheckSquare, FileText, Cpu
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -31,7 +31,7 @@ import FocusTimer from './components/FocusTimer';
 import Planner from './components/Planner';
 import PlayerManager from './components/PlayerManager';
 import SettingsComponent from './components/Settings';
-import Assistant from './components/Assistant';
+import MCPManager from './components/MCPManager';
 import BooksComponent from './components/Books';
 import GoalsComponent from './components/Goals';
 import MindMapComponent from './components/MindMap';
@@ -42,6 +42,7 @@ import {
   sendBackupOnExit, 
   saveBackupToDirectory 
 } from './lib/directorySync';
+import { AppModuleId, MCPServerConfig } from './types';
 
 export default function App() {
   // Core state
@@ -49,7 +50,6 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
 
   // Keep a reference to current state for exit / unmount backup handlers
   const stateRef = useRef(state);
@@ -872,7 +872,6 @@ export default function App() {
             onNextTrack={handleNextTrack}
             onPrevTrack={handlePrevTrack}
             setView={setActiveTab}
-            openAssistant={() => setIsAssistantOpen(true)}
             onUpdateDashboardWidgets={(widgets) => setState(prev => ({ ...prev, dashboardWidgets: widgets }))}
           />
         );
@@ -1055,6 +1054,13 @@ export default function App() {
             onDeleteTrack={handleDeleteTrack}
           />
         );
+      case 'mcp':
+        return (
+          <MCPManager
+            servers={state.mcpServers || []}
+            onUpdateServers={(servers) => setState(prev => ({ ...prev, mcpServers: servers }))}
+          />
+        );
       case 'settings':
         return (
           <SettingsComponent 
@@ -1072,305 +1078,246 @@ export default function App() {
     }
   };
 
-  const navItems = [
-    { id: 'dashboard', label: 'داشبورد کورتکس', icon: LayoutDashboard },
-    { id: 'finance', label: 'داشبورد سرمایه و هزینه', icon: Wallet, isLocked: !isProUnlocked },
-    { id: 'crm', label: 'مدیریت سفارش‌ها و مشتریان (CRM)', icon: Briefcase, isLocked: !isProUnlocked },
-    { id: 'tasks', label: 'داشبورد مدیریت تسک‌ها', icon: CheckSquare },
-    { id: 'planner', label: 'پلنر و تقویم', icon: Calendar },
-    { id: 'habits', label: 'عادات روزانه', icon: Flame },
-    { id: 'journal', label: 'بازخورد ژورنال', icon: BookOpen },
-    { id: 'books', label: 'کتاب‌ها', icon: BookMarked },
-    { id: 'goals', label: 'هدف‌ها', icon: Target },
-    { id: 'notes', label: 'نوت‌ها', icon: StickyNote },
-    { id: 'mindmap', label: 'طراحی مایند مپ', icon: Network, isLocked: !isProUnlocked },
-    { id: 'docs', label: 'جزوه‌نویسی و اسناد', icon: FileText, isLocked: !isProUnlocked },
-    { id: 'focus', label: 'تایمر تمرکز', icon: Brain },
-    { id: 'music', label: 'آهنگ‌های من', icon: Music },
+  const allNavItems: { id: string; moduleId?: AppModuleId; label: string; icon: any; isLocked?: boolean }[] = [
+    { id: 'dashboard', label: 'داشبورد اصلی', icon: LayoutDashboard },
+    { id: 'finance', moduleId: 'finance', label: 'داشبورد مالی و سرمایه', icon: Wallet, isLocked: !isProUnlocked },
+    { id: 'crm', moduleId: 'crm', label: 'مدیریت سفارش‌ها و CRM', icon: Briefcase, isLocked: !isProUnlocked },
+    { id: 'tasks', moduleId: 'tasks', label: 'مدیریت تسک‌ها', icon: CheckSquare },
+    { id: 'planner', moduleId: 'planner', label: 'پلنر و تقویم', icon: Calendar },
+    { id: 'habits', moduleId: 'habits', label: 'عادات روزانه', icon: Flame },
+    { id: 'journal', moduleId: 'journals', label: 'بازخورد ژورنال', icon: BookOpen },
+    { id: 'books', moduleId: 'books', label: 'کتاب‌ها', icon: BookMarked },
+    { id: 'goals', moduleId: 'goals', label: 'هدف‌ها', icon: Target },
+    { id: 'notes', moduleId: 'notes', label: 'نوت‌ها', icon: StickyNote },
+    { id: 'mindmap', moduleId: 'mindmaps', label: 'طراحی مایند مپ و بوم', icon: Network, isLocked: !isProUnlocked },
+    { id: 'docs', moduleId: 'docs', label: 'جزوه‌نویسی و اسناد', icon: FileText, isLocked: !isProUnlocked },
+    { id: 'focus', moduleId: 'focus', label: 'تایمر تمرکز', icon: Brain },
+    { id: 'music', moduleId: 'player', label: 'آهنگ‌های من', icon: Music },
+    { id: 'mcp', moduleId: 'mcp', label: 'سرورهای MCP', icon: Cpu },
     { id: 'settings', label: 'تنظیمات', icon: SettingsIcon },
   ];
 
-  const isDarkMode = state.settings.theme === 'dark' || (state.settings.theme !== 'light' && (typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)').matches : true));
-
-  const handleToggleThemeMode = () => {
-    const nextTheme = isDarkMode ? 'light' : 'dark';
-    handleUpdateSettings({ theme: nextTheme, skin: 'classic' });
-  };
+  // Dynamic filtering based on enabled modules
+  const navItems = allNavItems.filter(item => {
+    if (!item.moduleId) return true;
+    return state.settings.enabledModules?.[item.moduleId] !== false;
+  });
 
   return (
     <div 
-      className="min-h-screen md:h-screen dark bg-[#0D1F23] text-[#AFB3B7] flex flex-col md:flex-row font-sans transition-colors duration-300 relative md:overflow-hidden" 
+      className="min-h-screen md:h-screen bg-[#0a0c10] text-[#c9d1d9] flex flex-col md:flex-row font-sans transition-colors duration-200 relative md:overflow-hidden select-none" 
       id="pensiv-app-root" 
-      data-skin={state.settings.skin || 'classic'} 
+      data-skin="antigravity" 
       dir="rtl"
     >
-      
-      {/* Dynamic Ambient Blur Blobs with Palette Colors (#2D4A53, #69818D, #132E35) */}
-      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden" id="glass-theme-blobs">
-        <div className="absolute -top-[10%] -right-[10%] w-[600px] h-[600px] bg-[#2D4A53]/35 rounded-full blur-[130px] animate-float-1"></div>
-        <div className="absolute -bottom-[10%] -left-[10%] w-[600px] h-[600px] bg-[#69818D]/25 rounded-full blur-[130px] animate-float-2"></div>
-        <div className="absolute top-[40%] right-[30%] w-[400px] h-[400px] bg-[#132E35]/60 rounded-full blur-[110px] animate-float-1 delay-1000"></div>
-      </div>
-
-      {/* MOBILE HEADER */}
-      <header className="md:hidden glass-card border-x-0 border-t-0 border-b border-[#2D4A53]/60 p-4 flex justify-between items-center z-30 relative" id="mobile-top-bar">
+      {/* MOBILE TOP HEADER */}
+      <header className="md:hidden bg-[#11141c] border-b border-[#1f2430] p-3.5 flex justify-between items-center z-30 relative" id="mobile-top-bar">
         <button 
           onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-          className="p-2 hover:bg-[#2D4A53]/40 rounded-lg text-[#AFB3B7]"
+          className="p-2 hover:bg-[#1f2430] rounded-xl text-[#8b949e] hover:text-[#f0f3f6] transition-colors cursor-pointer"
           title="منو"
         >
-          <Menu className="w-6 h-6" />
+          <Menu className="w-5 h-5" />
         </button>
 
         <div className="flex items-center gap-2">
-          <span className="text-base font-bold font-mono tracking-wide text-[#F0F4F8]">Pensiv</span>
-          <div className="p-1.5 bg-[#2D4A53] text-[#F0F4F8] rounded-md border border-[#69818D]/40">
+          <span className="text-sm font-bold font-mono tracking-wider text-[#f0f3f6]">Pensiv</span>
+          <div className="p-1.5 bg-[#1f2430] text-[#58a6ff] rounded-lg border border-[#2d3648]">
             <Brain className="w-4 h-4" />
           </div>
         </div>
       </header>
 
-      {/* RESPONSIVE NAVIGATION SIDEBAR - PALETTE GLASSMORPHISM */}
+      {/* RESPONSIVE NAVIGATION SIDEBAR - GOOGLE ANTIGRAVITY DARK STYLE */}
       <aside 
         id="navigation-sidebar"
-        className={`fixed inset-y-0 right-0 top-0 bottom-0 h-screen max-h-screen z-40 glass-card border-y-0 border-l border-[#2D4A53]/70 flex flex-col justify-between transform transition-all duration-300 md:translate-x-0 md:sticky md:top-0 md:h-screen shadow-2xl backdrop-blur-2xl ${
+        className={`fixed inset-y-0 right-0 top-0 bottom-0 h-screen max-h-screen z-40 bg-[#0d1017] border-y-0 border-l border-[#1f2430] flex flex-col justify-between transform transition-all duration-200 md:translate-x-0 md:sticky md:top-0 md:h-screen shadow-2xl ${
           isSidebarOpen ? 'translate-x-0' : 'translate-x-full'
-        } ${isSidebarCollapsed ? 'md:w-20' : 'md:w-64'} w-64 z-20 shrink-0 overflow-hidden`}
+        } ${isSidebarCollapsed ? 'md:w-16' : 'md:w-60'} w-60 shrink-0 overflow-hidden`}
       >
         <div className="flex flex-col h-full min-h-0 flex-1">
-          {/* 1. Sidebar Top Branding Header */}
-          <div className={`border-b border-[#2D4A53]/60 flex items-center bg-[#132E35]/60 backdrop-blur-md transition-all ${isSidebarCollapsed ? "px-2.5 py-4 justify-between" : "p-4 justify-between"}`}>
+          {/* 1. Sidebar Top Header */}
+          <div className={`border-b border-[#1f2430] flex items-center bg-[#11141c] transition-all ${
+            isSidebarCollapsed ? "px-2 py-3.5 justify-center" : "px-3.5 py-3 justify-between"
+          }`}>
             <div className="flex items-center gap-2.5 overflow-hidden shrink-0">
-              <div className="p-2 rounded-2xl bg-gradient-to-br from-[#2D4A53] via-[#375C67] to-[#69818D] text-white shadow-md shadow-[#0D1F23]/60 shrink-0 border border-[#AFB3B7]/20">
-                <Brain className="w-5 h-5" />
+              <div className="p-2 rounded-xl bg-[#1a202c] text-[#58a6ff] border border-[#2c364a] shrink-0">
+                <Brain className="w-4 h-4" />
               </div>
               {!isSidebarCollapsed && (
-                <div className="text-right animate-fade-in">
-                  <h1 className="font-black text-sm tracking-wider leading-none text-[#F0F4F8]">PENSIV</h1>
-                  <span className="text-[10px] text-[#69818D] font-bold block mt-1">ذهن دوم و مدیریت رشد</span>
+                <div className="text-right">
+                  <h1 className="font-bold text-xs tracking-wider text-[#f0f3f6]">PENSIV</h1>
+                  <span className="text-[10px] text-[#8b949e] block font-mono">Antigravity Edition</span>
                 </div>
               )}
             </div>
 
-            {/* Collapse toggle button on desktop */}
+            {/* Collapse toggle button */}
             <button
               onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-              className={`hidden md:flex p-1.5 hover:bg-[#2D4A53]/40 rounded-xl text-[#AFB3B7] transition-colors cursor-pointer shrink-0 border border-[#2D4A53]/50 ${
-                isSidebarCollapsed ? "mr-0" : "mr-1"
+              className={`hidden md:flex p-1.5 hover:bg-[#1f2430] rounded-lg text-[#8b949e] hover:text-[#f0f3f6] transition-colors cursor-pointer shrink-0 border border-[#21262d] ${
+                isSidebarCollapsed ? "hidden" : ""
               }`}
-              title={isSidebarCollapsed ? "گسترش منو" : "جمع‌کردن منو"}
+              title={isSidebarCollapsed ? "باز کردن منو" : "بستن منو"}
             >
-              {isSidebarCollapsed ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
 
             {/* Mobile close sidebar */}
             <button
               onClick={() => setIsSidebarOpen(false)}
-              className="md:hidden p-2 rounded-xl text-[#AFB3B7] hover:bg-[#2D4A53]/40"
+              className="md:hidden p-1.5 rounded-lg text-[#8b949e] hover:bg-[#1f2430]"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
 
+          {/* Expand button when collapsed */}
+          {isSidebarCollapsed && (
+            <div className="hidden md:flex justify-center py-2 border-b border-[#1f2430]">
+              <button
+                onClick={() => setIsSidebarCollapsed(false)}
+                className="p-1.5 hover:bg-[#1f2430] rounded-lg text-[#8b949e] hover:text-[#f0f3f6] transition-colors cursor-pointer"
+                title="باز کردن منو"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* 2. Navigation Items List */}
-          <nav className="p-3 space-y-1.5 flex-1 overflow-y-auto custom-scrollbar" id="sidebar-main-nav">
+          <nav className="p-2 space-y-1 flex-1 overflow-y-auto custom-scrollbar" id="sidebar-main-nav">
             {navItems.map((item) => {
               const IconComp = item.icon;
               const isActive = activeTab === item.id;
               return (
                 <React.Fragment key={item.id}>
-                  {/* Divider above settings */}
                   {item.id === 'settings' && (
-                    <div className="my-2 border-t border-[#2D4A53]/60" />
+                    <div className="my-1.5 border-t border-[#1f2430]" />
                   )}
 
                   <button
                     onClick={() => {
                       setActiveTab(item.id);
-                      setIsSidebarOpen(false); // Close drawer on click on mobile
+                      setIsSidebarOpen(false);
                     }}
-                    className={`w-full flex items-center rounded-xl text-xs transition-all duration-200 text-right cursor-pointer group ${
-                      isSidebarCollapsed ? "md:justify-center md:px-2 md:py-3" : "gap-3 px-3.5 py-2.5"
+                    className={`w-full flex items-center rounded-xl text-xs transition-all duration-150 text-right cursor-pointer group ${
+                      isSidebarCollapsed ? "justify-center p-2.5" : "gap-2.5 px-3 py-2"
                     } ${
                       isActive 
-                        ? "bg-gradient-to-r from-[#2D4A53] via-[#3d626d] to-[#69818D] text-white font-black shadow-md shadow-[#0D1F23]/80 border border-[#AFB3B7]/30 scale-[1.02]" 
-                        : "text-[#AFB3B7] font-bold hover:bg-[#2D4A53]/35 hover:text-white"
+                        ? "bg-[#1f2637] text-[#58a6ff] font-semibold border border-[#2d3a52] shadow-xs" 
+                        : "text-[#8b949e] hover:bg-[#151923] hover:text-[#f0f3f6]"
                     }`}
                     title={item.label}
                   >
                     <div className="relative shrink-0 flex items-center justify-center">
-                      <div className={`p-1.5 rounded-lg transition-colors ${
-                        isActive 
-                          ? "bg-white/20 text-white" 
-                          : "bg-[#2D4A53]/30 text-[#AFB3B7] group-hover:bg-[#2D4A53]/60 group-hover:text-white"
-                      }`}>
-                        <IconComp className={`w-4 h-4 shrink-0 stroke-[2.5] ${isActive ? "text-white" : "text-[#AFB3B7] group-hover:text-white"}`} />
-                      </div>
+                      <IconComp className={`w-4 h-4 shrink-0 ${isActive ? "text-[#58a6ff]" : "text-[#8b949e] group-hover:text-[#f0f3f6]"}`} />
                       {item.isLocked && isSidebarCollapsed && (
-                        <div className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#69818D] ring-2 ring-[#0D1F23]" />
+                        <div className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#f85149]" />
                       )}
                     </div>
                     {!isSidebarCollapsed && (
                       <>
-                        <span className={`flex-1 overflow-hidden text-ellipsis whitespace-nowrap leading-relaxed ${
-                          isActive ? "text-white font-black" : "text-[#AFB3B7] group-hover:text-white font-bold"
+                        <span className={`flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-xs ${
+                          isActive ? "text-[#f0f3f6] font-semibold" : "text-[#8b949e] group-hover:text-[#f0f3f6]"
                         }`}>
                           {item.label}
                         </span>
                         {item.isLocked && (
-                          <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-1 shrink-0 ${
-                            isActive 
-                              ? "bg-white/25 text-white" 
-                              : "bg-[#2D4A53]/40 text-[#AFB3B7] border border-[#69818D]/40 font-black"
-                          }`} title="بخش قفل‌شده (نیازمند فعال‌سازی)">
-                            <Lock className="w-2.5 h-2.5" />
-                            <span>قفل</span>
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-[#21262d] text-[#8b949e] border border-[#30363d] shrink-0">
+                            PRO
                           </span>
                         )}
                       </>
                     )}
                   </button>
-
-                  {/* Dividers after finance, journal, and mindmap */}
-                  {(item.id === 'finance' || item.id === 'journal' || item.id === 'mindmap') && (
-                    <div className="my-2 border-t border-[#2D4A53]/60" />
-                  )}
                 </React.Fragment>
               );
             })}
           </nav>
         </div>
 
-        {/* 3. Sidebar Bottom User Identity Status */}
-        <div className={`p-3.5 border-t border-[#2D4A53]/60 bg-[#132E35]/60 backdrop-blur-md flex items-center ${
-          isSidebarCollapsed ? 'flex-col gap-2 justify-center' : 'justify-between'
+        {/* 3. Sidebar Bottom User Footer */}
+        <div className={`p-3 border-t border-[#1f2430] bg-[#11141c] flex items-center ${
+          isSidebarCollapsed ? 'justify-center' : 'justify-between'
         }`}>
           {!isSidebarCollapsed ? (
-            <>
-              <div className="flex items-center gap-2.5 overflow-hidden flex-1">
-                <div className="w-8 h-8 rounded-full bg-[#2D4A53]/50 text-[#F0F4F8] flex items-center justify-center font-bold text-xs border border-[#69818D]/40 shrink-0">
-                  {state.settings.userName ? state.settings.userName.charAt(0).toUpperCase() : 'P'}
-                </div>
-                <div className="text-right overflow-hidden flex-1">
-                  <span className="text-xs font-bold block truncate text-[#F0F4F8]">{state.settings.userName}</span>
-                  <span className="text-[10px] text-[#69818D] block font-medium mt-0.5">پالت اختصاصی #0D1F23</span>
-                </div>
+            <div className="flex items-center gap-2 overflow-hidden flex-1">
+              <div className="w-7 h-7 rounded-lg bg-[#1f2430] text-[#58a6ff] flex items-center justify-center font-bold text-xs border border-[#2c364a] shrink-0">
+                {state.settings.userName ? state.settings.userName.charAt(0).toUpperCase() : 'P'}
               </div>
-              <div
-                className="p-1.5 px-2.5 rounded-xl bg-[#2D4A53]/40 text-[#AFB3B7] border border-[#69818D]/40 text-[10px] font-bold shrink-0 flex items-center gap-1"
-                title="پالت رنگی اختصاصی"
-              >
-                <div className="w-2.5 h-2.5 rounded-full bg-[#69818D]" />
-                <span>پالت فعال</span>
+              <div className="text-right overflow-hidden flex-1">
+                <span className="text-xs font-semibold block truncate text-[#f0f3f6]">{state.settings.userName}</span>
+                <span className="text-[10px] text-[#8b949e] block font-mono">Antigravity</span>
               </div>
-            </>
+            </div>
           ) : (
-            <div
-              className="p-2 rounded-xl bg-[#2D4A53]/40 text-[#AFB3B7] border border-[#69818D]/40"
-              title="پالت رنگی اختصاصی"
-            >
-              <div className="w-3 h-3 rounded-full bg-[#69818D]" />
+            <div className="w-7 h-7 rounded-lg bg-[#1f2430] text-[#58a6ff] flex items-center justify-center font-bold text-xs border border-[#2c364a]">
+              {state.settings.userName ? state.settings.userName.charAt(0).toUpperCase() : 'P'}
             </div>
           )}
         </div>
       </aside>
 
-      {/* BACKGROUND SIDEBAR BLUR OVERLAY FOR MOBILE */}
+      {/* MOBILE OVERLAY */}
       <AnimatePresence>
         {isSidebarOpen && (
           <motion.div 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 bg-black/20 backdrop-blur-3xs z-35 md:hidden cursor-pointer"
+            transition={{ duration: 0.15 }}
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs z-35 md:hidden cursor-pointer"
             onClick={() => setIsSidebarOpen(false)}
           />
         )}
       </AnimatePresence>
 
-      {/* MAIN LAYOUT CANVAS - MAXIMIZING SPACE ACROSS ALL REDESIGNED VIEWS */}
-      <main className={`flex-1 p-3 md:p-6 overflow-y-auto ${['mindmap', 'docs', 'crm', 'tasks', 'dashboard'].includes(activeTab) ? 'w-full max-w-none' : 'max-w-7xl mx-auto w-full'} relative z-10`} id="main-view-canvas">
+      {/* MAIN VIEW CANVAS */}
+      <main className="flex-1 p-3 md:p-5 overflow-y-auto w-full relative z-10 bg-[#0a0c10]" id="main-view-canvas">
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.15 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.12 }}
+            className="h-full"
           >
             {renderActiveView()}
           </motion.div>
         </AnimatePresence>
       </main>
 
-      {/* FLOATING ACTION AI ASSISTANT TRIGGER BUTTON */}
-      <button
-        onClick={() => setIsAssistantOpen(true)}
-        className="fixed bottom-6 left-6 p-4 bg-gradient-to-br from-indigo-500 to-teal-500 text-white rounded-full shadow-[0_10px_30px_rgba(99,102,241,0.3)] hover:scale-105 active:scale-95 transition-all z-40 flex items-center justify-center border border-white/20"
-        title="گفتگو با کورتکس هوشمند Pensiv"
-        id="floating-assistant-fab-btn"
-      >
-        <Sparkles className="w-6 h-6 animate-pulse" />
-      </button>
-
-      {/* FLOATING SIDEBAR AI CHAT DRAWER */}
-      <Assistant 
-        isOpen={isAssistantOpen}
-        onClose={() => setIsAssistantOpen(false)}
-        state={state}
-        onAddEvent={handleAddEvent}
-        onAddHabit={handleAddHabit}
-        onAddNote={(title, content, category) => {
-          const newJournal = {
-            id: 'j_' + Date.now(),
-            title,
-            content,
-            mood: 'neutral' as const,
-            tags: category ? [category] : ['AI'],
-            date: getTodayStr(),
-            createdAt: new Date().toISOString()
-          };
-          setState(prev => ({
-            ...prev,
-            journals: [...prev.journals, newJournal]
-          }));
-        }}
-        onTriggerNotification={(title, body) => {
-          triggerToastNotification(title, body);
-        }}
-      />
-
       {/* FLOATING TOAST NOTIFICATION BANNER */}
       <AnimatePresence>
         {toastNotification && (
           <motion.div
-            initial={{ opacity: 0, y: -50, scale: 0.9 }}
+            initial={{ opacity: 0, y: -20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20, scale: 0.95 }}
-            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 max-w-md w-[92%] p-4 bg-stone-900/95 dark:bg-slate-900/95 text-white rounded-2xl shadow-2xl border border-indigo-500/40 backdrop-blur-xl flex items-start justify-between gap-3 dir-rtl"
+            exit={{ opacity: 0, y: -10, scale: 0.95 }}
+            className="fixed top-4 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[90%] p-3.5 bg-[#161b22] text-[#f0f3f6] rounded-xl shadow-2xl border border-[#30363d] flex items-start justify-between gap-3 dir-rtl"
             id="toast-notification-banner"
           >
-            <div className="flex items-start gap-3">
-              <div className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl shrink-0 mt-0.5">
-                <Bell className="w-5 h-5 animate-bounce" />
+            <div className="flex items-start gap-2.5">
+              <div className="p-1.5 bg-[#1f6feb]/20 text-[#58a6ff] rounded-lg shrink-0 mt-0.5 border border-[#1f6feb]/30">
+                <Bell className="w-4 h-4" />
               </div>
               <div className="text-right">
-                <h4 className="text-xs font-bold text-indigo-300">{toastNotification.title}</h4>
-                <p className="text-xs text-stone-200 mt-0.5 leading-relaxed">{toastNotification.body}</p>
+                <h4 className="text-xs font-bold text-[#f0f3f6]">{toastNotification.title}</h4>
+                <p className="text-xs text-[#8b949e] mt-0.5 leading-relaxed">{toastNotification.body}</p>
               </div>
             </div>
             <button
               onClick={() => setToastNotification(null)}
-              className="text-stone-400 hover:text-white text-xs p-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              className="text-[#8b949e] hover:text-[#f0f3f6] text-xs p-1 rounded-lg hover:bg-[#21262d] transition-colors cursor-pointer shrink-0"
               title="بستن"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </motion.div>
         )}
       </AnimatePresence>
-
     </div>
   );
 }
