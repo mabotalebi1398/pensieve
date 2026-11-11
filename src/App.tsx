@@ -36,7 +36,6 @@ import BooksComponent from './components/Books';
 import GoalsComponent from './components/Goals';
 import MindMapComponent from './components/MindMap';
 import NotesComponent from './components/Notes';
-import ProModuleLock from './components/ProModuleLock';
 import { 
   fetchLatestDirectoryBackup, 
   sendBackupOnExit, 
@@ -54,24 +53,6 @@ export default function App() {
   // Keep a reference to current state for exit / unmount backup handlers
   const stateRef = useRef(state);
   stateRef.current = state;
-
-  // Pro license unlock status (locked by default unless activated)
-  const [isProUnlocked, setIsProUnlocked] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('pensiv_pro_unlocked') === 'true';
-    } catch {
-      return false;
-    }
-  });
-
-  const handleUnlockPro = () => {
-    setIsProUnlocked(true);
-    try {
-      localStorage.setItem('pensiv_pro_unlocked', 'true');
-    } catch (e) {
-      console.error(e);
-    }
-  };
 
   // Toast notification state
   const [toastNotification, setToastNotification] = useState<{ id: number; title: string; body: string } | null>(null);
@@ -876,14 +857,6 @@ export default function App() {
           />
         );
       case 'finance':
-        if (!isProUnlocked) {
-          return (
-            <ProModuleLock
-              moduleName="داشبورد سرمایه و مدیریت هزینه‌ها"
-              onUnlocked={handleUnlockPro}
-            />
-          );
-        }
         return (
           <Finance
             transactions={state.financeTransactions || []}
@@ -905,14 +878,6 @@ export default function App() {
           />
         );
       case 'crm':
-        if (!isProUnlocked) {
-          return (
-            <ProModuleLock
-              moduleName="مدیریت سفارش‌ها و مشتریان (CRM)"
-              onUnlocked={handleUnlockPro}
-            />
-          );
-        }
         return (
           <CRM
             customers={state.crmCustomers || []}
@@ -998,14 +963,6 @@ export default function App() {
           />
         );
       case 'mindmap':
-        if (!isProUnlocked) {
-          return (
-            <ProModuleLock
-              moduleName="طراحی مایند مپ و نقشه راه"
-              onUnlocked={handleUnlockPro}
-            />
-          );
-        }
         return (
           <MindMapComponent
             mindMaps={state.mindMaps || []}
@@ -1015,14 +972,6 @@ export default function App() {
           />
         );
       case 'docs':
-        if (!isProUnlocked) {
-          return (
-            <ProModuleLock
-              moduleName="جزوه‌نویسی و اسناد"
-              onUnlocked={handleUnlockPro}
-            />
-          );
-        }
         return (
           <DocsManager
             docs={state.docs || []}
@@ -1069,8 +1018,6 @@ export default function App() {
             onImportState={handleImportState}
             currentState={state}
             onTestNotification={triggerToastNotification}
-            isProUnlocked={isProUnlocked}
-            onUnlockPro={handleUnlockPro}
           />
         );
       default:
@@ -1078,10 +1025,10 @@ export default function App() {
     }
   };
 
-  const allNavItems: { id: string; moduleId?: AppModuleId; label: string; icon: any; isLocked?: boolean }[] = [
+  const allNavItems: { id: string; moduleId?: AppModuleId; label: string; icon: any }[] = [
     { id: 'dashboard', label: 'داشبورد اصلی', icon: LayoutDashboard },
-    { id: 'finance', moduleId: 'finance', label: 'داشبورد مالی و سرمایه', icon: Wallet, isLocked: !isProUnlocked },
-    { id: 'crm', moduleId: 'crm', label: 'مدیریت سفارش‌ها و CRM', icon: Briefcase, isLocked: !isProUnlocked },
+    { id: 'finance', moduleId: 'finance', label: 'داشبورد مالی و سرمایه', icon: Wallet },
+    { id: 'crm', moduleId: 'crm', label: 'مدیریت سفارش‌ها و CRM', icon: Briefcase },
     { id: 'tasks', moduleId: 'tasks', label: 'مدیریت تسک‌ها', icon: CheckSquare },
     { id: 'planner', moduleId: 'planner', label: 'پلنر و تقویم', icon: Calendar },
     { id: 'habits', moduleId: 'habits', label: 'عادات روزانه', icon: Flame },
@@ -1089,8 +1036,8 @@ export default function App() {
     { id: 'books', moduleId: 'books', label: 'کتاب‌ها', icon: BookMarked },
     { id: 'goals', moduleId: 'goals', label: 'هدف‌ها', icon: Target },
     { id: 'notes', moduleId: 'notes', label: 'نوت‌ها', icon: StickyNote },
-    { id: 'mindmap', moduleId: 'mindmaps', label: 'طراحی مایند مپ و بوم', icon: Network, isLocked: !isProUnlocked },
-    { id: 'docs', moduleId: 'docs', label: 'جزوه‌نویسی و اسناد', icon: FileText, isLocked: !isProUnlocked },
+    { id: 'mindmap', moduleId: 'mindmaps', label: 'طراحی مایند مپ و بوم', icon: Network },
+    { id: 'docs', moduleId: 'docs', label: 'جزوه‌نویسی و اسناد', icon: FileText },
     { id: 'focus', moduleId: 'focus', label: 'تایمر تمرکز', icon: Brain },
     { id: 'music', moduleId: 'player', label: 'آهنگ‌های من', icon: Music },
     { id: 'mcp', moduleId: 'mcp', label: 'سرورهای MCP', icon: Cpu },
@@ -1147,7 +1094,7 @@ export default function App() {
               {!isSidebarCollapsed && (
                 <div className="text-right">
                   <h1 className="font-extrabold text-sm tracking-wider text-[#f0f3f6]">PENSIV</h1>
-                  <span className="text-[11px] text-[#8b949e] block font-mono">Antigravity Edition</span>
+                  <span className="text-[11px] text-[#8b949e] block font-mono">Open Source</span>
                 </div>
               )}
             </div>
@@ -1212,23 +1159,13 @@ export default function App() {
                   >
                     <div className="relative shrink-0 flex items-center justify-center">
                       <IconComp className={`w-5 h-5 shrink-0 ${isActive ? "text-[#58a6ff]" : "text-[#8b949e] group-hover:text-[#f0f3f6]"}`} />
-                      {item.isLocked && isSidebarCollapsed && (
-                        <div className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#f85149]" />
-                      )}
                     </div>
                     {!isSidebarCollapsed && (
-                      <>
-                        <span className={`flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[13.5px] leading-relaxed ${
-                          isActive ? "text-[#f0f3f6] font-bold" : "text-[#8b949e] group-hover:text-[#f0f3f6] font-medium"
-                        }`}>
-                          {item.label}
-                        </span>
-                        {item.isLocked && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#21262d] text-[#8b949e] border border-[#30363d] shrink-0">
-                            PRO
-                          </span>
-                        )}
-                      </>
+                      <span className={`flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[13.5px] leading-relaxed ${
+                        isActive ? "text-[#f0f3f6] font-bold" : "text-[#8b949e] group-hover:text-[#f0f3f6] font-medium"
+                      }`}>
+                        {item.label}
+                      </span>
                     )}
                   </button>
                 </React.Fragment>
@@ -1248,7 +1185,7 @@ export default function App() {
               </div>
               <div className="text-right overflow-hidden flex-1">
                 <span className="text-xs font-bold block truncate text-[#f0f3f6]">{state.settings.userName}</span>
-                <span className="text-[10px] text-[#8b949e] block font-mono">Antigravity</span>
+                <span className="text-[10px] text-[#8b949e] block font-mono">Personal Brain</span>
               </div>
             </div>
           ) : (

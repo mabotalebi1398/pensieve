@@ -20,7 +20,7 @@ interface MindMapProps {
 }
 
 const COLOR_OPTIONS = [
-  '#388bfd', // Antigravity Blue
+  '#388bfd', // Modern Blue
   '#3fb950', // Emerald Green
   '#a371f7', // Purple
   '#d29922', // Amber Gold
@@ -1028,7 +1028,7 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                =================================================================== */}
             <div className={`${isResourcesPanelOpen ? 'w-full lg:w-[80%]' : 'w-full'} h-full relative overflow-hidden flex flex-col`}>
               
-              {/* Background Canvas Grid Pattern - Antigravity Engineering Blueprint */}
+              {/* Background Canvas Grid Pattern - Modern Engineering Blueprint */}
               <div 
                 className="absolute inset-0 pointer-events-none opacity-40"
                 style={{

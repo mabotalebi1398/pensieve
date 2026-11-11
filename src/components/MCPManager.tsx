@@ -140,7 +140,7 @@ export default function MCPManager({ servers, onUpdateServers }: MCPManagerProps
               </span>
             </h2>
             <p className="text-xs text-[#8b949e] mt-1">
-              مدیریت منابع، ابزارها و اتصالات پروتکل استاندارد باز MCP به روش محیط گوگل آنتی‌گرویتی
+              مدیریت منابع، ابزارها و اتصالات پروتکل استاندارد باز MCP به صورت کاملاً محلی و امن
             </p>
           </div>
         </div>

@@ -240,7 +240,7 @@ export default function SettingsComponent({
 
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-mono px-3 py-1 bg-[#1e2330] text-[#58a6ff] border border-[#2f374a] rounded-xl">
-            V4.0.0 Antigravity Edition
+            V4.0.0 Open Source Edition
           </span>
         </div>
       </div>
@@ -298,18 +298,18 @@ export default function SettingsComponent({
         </div>
       </div>
 
-      {/* THEME & APPEARANCE - GOOGLE ANTIGRAVITY DARK */}
+      {/* THEME & APPEARANCE */}
       <div className="p-5 bg-[#12151c] border border-[#232733] rounded-2xl space-y-4 shadow-xl">
         <div className="flex items-center justify-between border-b border-[#21262d] pb-3">
           <h3 className="text-sm font-bold text-[#f0f3f6] flex items-center gap-2">
             <Palette className="w-4 h-4 text-[#58a6ff]" />
-            پالت رنگی و استایل محیط (Google Antigravity Dark)
+            پالت رنگی و استایل محیط (Dark Theme)
           </h3>
           <span className="text-xs text-[#8b949e]">مشکی مات و خطوط مهندسی شارپ</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {/* Antigravity Theme Card */}
+          {/* Modern Dark Theme Card */}
           <div
             onClick={() => onUpdateSettings({ skin: 'antigravity', theme: 'dark' })}
             className={`p-4 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${
@@ -323,7 +323,7 @@ export default function SettingsComponent({
                 <Monitor className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-xs font-bold text-[#f0f3f6]">گوگل آنتی‌گرویتی (Antigravity Dark)</div>
+                <div className="text-xs font-bold text-[#f0f3f6]">تم تاریک مهندسی (Modern Dark)</div>
                 <div className="text-[11px] text-[#8b949e] mt-0.5">تم تاریک شارپ، مات و بدون حباب‌های براق</div>
               </div>
             </div>
