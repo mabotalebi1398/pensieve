@@ -108,74 +108,47 @@ function isDescendantOf(nodes: MindMapNode[], candidateChildId: string, potentia
   return false;
 }
 
-// Smart connector anchor calculation for Mind Map capsule lines
+// Smart connector anchor calculation for Mind Map capsule lines (Organic S-curves matching reference)
 function getConnectorPath(
   parent: { x?: number; y?: number; isRoot?: boolean },
   node: { x?: number; y?: number }
 ): { path: string; sx: number; sy: number; tx: number; ty: number } {
   // Capsule dimensions: Root is wider, subnodes are sleek pills
-  const pw = parent.isRoot ? 90 : 75;
-  const ph = parent.isRoot ? 24 : 20;
-  const cw = 75;
-  const ch = 20;
+  const pw = parent.isRoot ? 88 : 72;
+  const cw = 72;
 
-  const px = Number.isFinite(parent.x) ? (parent.x as number) : 550;
-  const py = Number.isFinite(parent.y) ? (parent.y as number) : 100;
-  const nx = Number.isFinite(node.x) ? (node.x as number) : 550;
-  const ny = Number.isFinite(node.y) ? (node.y as number) : 200;
+  const px = Number.isFinite(parent.x) ? (parent.x as number) : 700;
+  const py = Number.isFinite(parent.y) ? (parent.y as number) : 400;
+  const nx = Number.isFinite(node.x) ? (node.x as number) : 700;
+  const ny = Number.isFinite(node.y) ? (node.y as number) : 400;
 
   const dx = nx - px;
-  const dy = ny - py;
 
   let sx: number, sy: number, tx: number, ty: number;
   let cx1: number, cy1: number, cx2: number, cy2: number;
 
-  if (Math.abs(dx) >= Math.abs(dy)) {
-    // Predominantly horizontal branch (classic Mind Map left/right)
-    if (dx >= 0) {
-      sx = px + pw;
-      sy = py;
-      tx = nx - cw;
-      ty = ny;
-      const dist = Math.max(30, tx - sx);
-      cx1 = sx + dist * 0.45;
-      cy1 = sy;
-      cx2 = tx - dist * 0.45;
-      cy2 = ty;
-    } else {
-      sx = px - pw;
-      sy = py;
-      tx = nx + cw;
-      ty = ny;
-      const dist = Math.max(30, sx - tx);
-      cx1 = sx - dist * 0.45;
-      cy1 = sy;
-      cx2 = tx + dist * 0.45;
-      cy2 = ty;
-    }
+  if (dx >= 0) {
+    // Predominantly Right-side branch (classic horizontal Mind Map fan-out)
+    sx = px + pw;
+    sy = py;
+    tx = nx - cw;
+    ty = ny;
+    const span = Math.max(45, tx - sx);
+    cx1 = sx + span * 0.52;
+    cy1 = sy;
+    cx2 = tx - span * 0.52;
+    cy2 = ty;
   } else {
-    // Predominantly vertical branch (top/bottom)
-    if (dy >= 0) {
-      sx = px;
-      sy = py + ph;
-      tx = nx;
-      ty = ny - ch;
-      const dist = Math.max(30, ty - sy);
-      cx1 = sx;
-      cy1 = sy + dist * 0.45;
-      cx2 = tx;
-      cy2 = ty - dist * 0.45;
-    } else {
-      sx = px;
-      sy = py - ph;
-      tx = nx;
-      ty = ny + ch;
-      const dist = Math.max(30, sy - ty);
-      cx1 = sx;
-      cy1 = sy - dist * 0.45;
-      cx2 = tx;
-      cy2 = ty + dist * 0.45;
-    }
+    // Predominantly Left-side branch
+    sx = px - pw;
+    sy = py;
+    tx = nx + cw;
+    ty = ny;
+    const span = Math.max(45, sx - tx);
+    cx1 = sx - span * 0.52;
+    cy1 = sy;
+    cx2 = tx + span * 0.52;
+    cy2 = ty;
   }
 
   const path = `M ${Math.round(sx)} ${Math.round(sy)} C ${Math.round(cx1)} ${Math.round(cy1)}, ${Math.round(cx2)} ${Math.round(cy2)}, ${Math.round(tx)} ${Math.round(ty)}`;
@@ -356,6 +329,7 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
   // Click to connect state
   const [isConnectMode, setIsConnectMode] = useState(false);
   const [connectSourceNodeId, setConnectSourceNodeId] = useState<string | null>(null);
+  const [dragConnectingNodeId, setDragConnectingNodeId] = useState<string | null>(null);
   const [mouseCanvasPos, setMouseCanvasPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   // Canvas Viewport (Pan & Zoom)
@@ -870,9 +844,14 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
   const handleCanvasMouseUp = () => {
     setIsPanningCanvas(false);
     setDraggingNodeId(null);
+    if (dragConnectingNodeId) {
+      setDragConnectingNodeId(null);
+      setIsConnectMode(false);
+      setConnectSourceNodeId(null);
+    }
   };
 
-  // Node Drag Start
+  // Node Drag Start / Click Handlers
   const handleNodeMouseDown = (e: React.MouseEvent, node: MindMapNode) => {
     e.stopPropagation();
     if (isConnectMode) {
@@ -882,6 +861,7 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
       } else if (connectSourceNodeId === node.id) {
         setIsConnectMode(false);
         setConnectSourceNodeId(null);
+        setDragConnectingNodeId(null);
         showToast('حالت اتصال لغو شد');
       } else {
         handleConnectNodes(connectSourceNodeId, node.id);
@@ -894,8 +874,8 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
     setDragStartPos({
       mouseX: e.clientX,
       mouseY: e.clientY,
-      nodeX: node.x ?? 550,
-      nodeY: node.y ?? 100
+      nodeX: node.x ?? 700,
+      nodeY: node.y ?? 400
     });
   };
 
@@ -1416,36 +1396,18 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
                           d={pathData}
                           fill="none"
                           stroke={strokeColor}
-                          strokeWidth={isSelectedEdge ? "8" : "6"}
-                          strokeOpacity={isSelectedEdge ? "0.35" : "0.18"}
+                          strokeWidth={isSelectedEdge ? "9" : "7"}
+                          strokeOpacity={isSelectedEdge ? "0.35" : "0.22"}
                           strokeLinecap="round"
                         />
-                        {/* Main Crisp Organic Mind Map Branch */}
+                        {/* Main Crisp Organic Mind Map Synapse Branch */}
                         <path
                           d={pathData}
                           fill="none"
                           stroke={strokeColor}
-                          strokeWidth={isSelectedEdge ? "3.5" : "2.8"}
-                          strokeOpacity={node.completed ? "0.6" : "0.95"}
+                          strokeWidth={isSelectedEdge ? "4.0" : "3.2"}
+                          strokeOpacity={node.completed ? "0.6" : "1.0"}
                           strokeLinecap="round"
-                        />
-                        {/* Parent Source Joint Port Handle */}
-                        <circle
-                          cx={sx}
-                          cy={sy}
-                          r={isSelectedEdge ? "5" : "4"}
-                          fill="#161b22"
-                          stroke={strokeColor}
-                          strokeWidth="2.5"
-                        />
-                        {/* Child Target Joint Port Handle */}
-                        <circle
-                          cx={tx}
-                          cy={ty}
-                          r={isSelectedEdge ? "5" : "4"}
-                          fill={strokeColor}
-                          stroke="#ffffff"
-                          strokeWidth="1.5"
                         />
                       </g>
                     );
@@ -1563,6 +1525,12 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
                     <div
                       key={node.id}
                       onMouseDown={(e) => handleNodeMouseDown(e, node)}
+                      onMouseUp={(e) => {
+                        e.stopPropagation();
+                        if (dragConnectingNodeId && dragConnectingNodeId !== node.id) {
+                          handleConnectNodes(dragConnectingNodeId, node.id);
+                        }
+                      }}
                       className={`mindmap-node-pill group absolute cursor-pointer select-none transition-all rounded-full flex items-center justify-between gap-2 shadow-lg ${
                         isRoot
                           ? 'px-6 py-3.5 z-20'
@@ -1575,8 +1543,8 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
                             : 'hover:scale-[1.02]'
                       }`}
                       style={{
-                        left: `${node.x ?? 550}px`,
-                        top: `${node.y ?? 100}px`,
+                        left: `${node.x ?? 700}px`,
+                        top: `${node.y ?? 400}px`,
                         transform: 'translate(-50%, -50%)',
                         minWidth: isRoot ? '175px' : '140px',
                         backgroundColor: '#161b22',
@@ -1589,15 +1557,21 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
                         color: '#f0f3f6'
                       }}
                     >
-                      {/* Interactive Connection Ports (Right & Left) */}
+                      {/* Interactive Connection Ports (Right & Left) - Click or Drag to connect */}
                       <div
-                        onMouseDown={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          setDragConnectingNodeId(node.id);
+                          setConnectSourceNodeId(node.id);
+                          setIsConnectMode(true);
+                        }}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (isConnectMode && connectSourceNodeId) {
                             if (connectSourceNodeId === node.id) {
                               setIsConnectMode(false);
                               setConnectSourceNodeId(null);
+                              setDragConnectingNodeId(null);
                               showToast('حالت اتصال لغو شد');
                             } else {
                               handleConnectNodes(connectSourceNodeId, node.id);
@@ -1609,23 +1583,29 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
                           }
                         }}
                         className={`absolute -right-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-[#161b22] border-2 ${
-                          isConnectMode ? 'border-amber-400 animate-pulse' : 'border-[#388bfd]'
+                          isConnectMode && connectSourceNodeId === node.id ? 'border-amber-400 bg-amber-400 animate-pulse' : 'border-[#388bfd]'
                         } hover:bg-[#388bfd] hover:scale-125 transition-all flex items-center justify-center cursor-pointer shadow-md z-30 ${
-                          isConnectMode ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                          isConnectMode ? 'opacity-100 ring-2 ring-amber-400/50' : 'opacity-70 group-hover:opacity-100'
                         }`}
-                        title="ایجاد اتصال از این سمت"
+                        title="کلیک یا درگ برای اتصال سیناپسی"
                       >
                         <div className="w-1.5 h-1.5 rounded-full bg-white pointer-events-none" />
                       </div>
 
                       <div
-                        onMouseDown={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          setDragConnectingNodeId(node.id);
+                          setConnectSourceNodeId(node.id);
+                          setIsConnectMode(true);
+                        }}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (isConnectMode && connectSourceNodeId) {
                             if (connectSourceNodeId === node.id) {
                               setIsConnectMode(false);
                               setConnectSourceNodeId(null);
+                              setDragConnectingNodeId(null);
                               showToast('حالت اتصال لغو شد');
                             } else {
                               handleConnectNodes(connectSourceNodeId, node.id);
@@ -1637,11 +1617,11 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
                           }
                         }}
                         className={`absolute -left-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-[#161b22] border-2 ${
-                          isConnectMode ? 'border-amber-400 animate-pulse' : 'border-[#388bfd]'
+                          isConnectMode && connectSourceNodeId === node.id ? 'border-amber-400 bg-amber-400 animate-pulse' : 'border-[#388bfd]'
                         } hover:bg-[#388bfd] hover:scale-125 transition-all flex items-center justify-center cursor-pointer shadow-md z-30 ${
-                          isConnectMode ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                          isConnectMode ? 'opacity-100 ring-2 ring-amber-400/50' : 'opacity-70 group-hover:opacity-100'
                         }`}
-                        title="ایجاد اتصال از این سمت"
+                        title="کلیک یا درگ برای اتصال سیناپسی"
                       >
                         <div className="w-1.5 h-1.5 rounded-full bg-white pointer-events-none" />
                       </div>
