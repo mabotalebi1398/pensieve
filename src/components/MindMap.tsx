@@ -704,6 +704,29 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
     showToast('نود و زیرشاخه‌های آن حذف شدند');
   };
 
+  const createOrNotifyCrossConnection = (fromId: string, toId: string) => {
+    if (!activeMap) return;
+    const existing = (activeMap.connections || []).find(
+      c => (c.fromId === fromId && c.toId === toId) || (c.fromId === toId && c.toId === fromId)
+    );
+    if (existing) {
+      showToast('این دو نود قبلاً متصل شده‌اند');
+    } else {
+      const newConnection: MindMapConnection = {
+        id: 'conn_' + Date.now(),
+        fromId,
+        toId,
+        label: 'اتصال'
+      };
+      onUpdateMindMap({
+        ...activeMap,
+        connections: [...(activeMap.connections || []), newConnection],
+        updatedAt: new Date().toISOString()
+      });
+      showToast('اتصال متقاطع بین‌شاخه‌ای برقرار شد');
+    }
+  };
+
   const handleConnectNodes = (sourceId: string, targetId: string) => {
     if (!activeMap || sourceId === targetId) {
       setIsConnectMode(false);
@@ -721,55 +744,51 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
 
     const rootNode = activeMap.nodes.find(n => n.parentId === null) || activeMap.nodes[0];
 
-    // Priority 1: Target is an orphan/unlinked node and not the root -> attach target under source
-    if (
-      targetNode.parentId === null &&
-      targetNode.id !== rootNode?.id &&
-      !isDescendantOf(activeMap.nodes, sourceId, targetId)
-    ) {
-      const updated = activeMap.nodes.map(n => n.id === targetId ? { ...n, parentId: sourceId } : n);
-      onUpdateMindMap({
-        ...activeMap,
-        nodes: updated,
-        updatedAt: new Date().toISOString()
-      });
-      showToast(`شاخه «${targetNode.title}» به «${sourceNode.title}» متصل شد`);
-    }
-    // Priority 2: Source is an orphan/unlinked node and not the root -> attach source under target
-    else if (
-      sourceNode.parentId === null &&
-      sourceNode.id !== rootNode?.id &&
-      !isDescendantOf(activeMap.nodes, targetId, sourceId)
-    ) {
-      const updated = activeMap.nodes.map(n => n.id === sourceId ? { ...n, parentId: targetId } : n);
-      onUpdateMindMap({
-        ...activeMap,
-        nodes: updated,
-        updatedAt: new Date().toISOString()
-      });
-      showToast(`شاخه «${sourceNode.title}» به «${targetNode.title}» متصل شد`);
-    }
-    // Priority 3: Cross-branch connection between nodes (dotted arc curve with "اتصال" badge)
-    else {
-      const existing = (activeMap.connections || []).find(
-        c => (c.fromId === sourceId && c.toId === targetId) || (c.fromId === targetId && c.toId === sourceId)
-      );
-      if (existing) {
-        showToast('این دو نود قبلاً متصل شده‌اند');
-      } else {
-        const newConnection: MindMapConnection = {
-          id: 'conn_' + Date.now(),
-          fromId: sourceId,
-          toId: targetId,
-          label: 'اتصال'
-        };
+    // Case 1: Target is root -> Source attaches to Target (Root cannot be child)
+    if (targetNode.id === rootNode?.id) {
+      if (sourceNode.parentId !== targetNode.id) {
+        const updated = activeMap.nodes.map(n => n.id === sourceId ? { ...n, parentId: targetId } : n);
         onUpdateMindMap({
           ...activeMap,
-          connections: [...(activeMap.connections || []), newConnection],
+          nodes: updated,
           updatedAt: new Date().toISOString()
         });
-        showToast('اتصال متقاطع بین‌شاخه‌ای برقرار شد');
+        showToast(`شاخه «${sourceNode.title}» به «${targetNode.title}» متصل شد`);
+      } else {
+        createOrNotifyCrossConnection(sourceId, targetId);
       }
+    }
+    // Case 2: Target is not root and attaching under source creates NO cycle
+    else if (!isDescendantOf(activeMap.nodes, sourceId, targetId)) {
+      if (targetNode.parentId !== sourceId) {
+        const updated = activeMap.nodes.map(n => n.id === targetId ? { ...n, parentId: sourceId } : n);
+        onUpdateMindMap({
+          ...activeMap,
+          nodes: updated,
+          updatedAt: new Date().toISOString()
+        });
+        showToast(`شاخه «${targetNode.title}» به «${sourceNode.title}» متصل شد`);
+      } else {
+        createOrNotifyCrossConnection(sourceId, targetId);
+      }
+    }
+    // Case 3: Reverse direction avoids cycle
+    else if (sourceNode.id !== rootNode?.id && !isDescendantOf(activeMap.nodes, targetId, sourceId)) {
+      if (sourceNode.parentId !== targetId) {
+        const updated = activeMap.nodes.map(n => n.id === sourceId ? { ...n, parentId: targetId } : n);
+        onUpdateMindMap({
+          ...activeMap,
+          nodes: updated,
+          updatedAt: new Date().toISOString()
+        });
+        showToast(`شاخه «${sourceNode.title}» به «${targetNode.title}» متصل شد`);
+      } else {
+        createOrNotifyCrossConnection(sourceId, targetId);
+      }
+    }
+    // Case 4: Cross-branch connection
+    else {
+      createOrNotifyCrossConnection(sourceId, targetId);
     }
 
     setIsConnectMode(false);
@@ -812,7 +831,7 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
 
   // Canvas Pan Handlers
   const handleCanvasMouseDown = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest('.mindmap-node-card') || 
+    if ((e.target as HTMLElement).closest('.mindmap-node-pill') || 
         (e.target as HTMLElement).closest('.mindmap-toolbar') ||
         (e.target as HTMLElement).closest('.mindmap-resources-panel')) {
       return;
@@ -822,8 +841,11 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
   };
 
   const handleCanvasMouseMove = (e: React.MouseEvent) => {
-    const canvasX = Math.round((e.clientX - panOffset.x) / zoom);
-    const canvasY = Math.round((e.clientY - panOffset.y) / zoom);
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const offsetX = rect ? rect.left : 0;
+    const offsetY = rect ? rect.top : 0;
+    const canvasX = Math.round((e.clientX - offsetX - panOffset.x) / zoom);
+    const canvasY = Math.round((e.clientY - offsetY - panOffset.y) / zoom);
     setMouseCanvasPos({ x: canvasX, y: canvasY });
 
     if (isPanningCanvas) {
@@ -856,7 +878,7 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
     if (isConnectMode) {
       if (!connectSourceNodeId) {
         setConnectSourceNodeId(node.id);
-        showToast('نود مقصد را برای ایجاد اتصال انتخاب کنید');
+        showToast(`نود مبدأ «${node.title}» انتخاب شد. حالا روی نود مقصد کلیک کنید`);
       } else if (connectSourceNodeId === node.id) {
         setIsConnectMode(false);
         setConnectSourceNodeId(null);
@@ -1546,9 +1568,11 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
                           ? 'px-6 py-3.5 z-20'
                           : 'px-4 py-2 z-10'
                       } ${
-                        isSelected 
-                          ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0a0c10] scale-[1.05] z-30 shadow-2xl' 
-                          : 'hover:scale-[1.02]'
+                        connectSourceNodeId === node.id
+                          ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-[#0a0c10] scale-[1.06] z-40 shadow-2xl animate-pulse'
+                          : isSelected 
+                            ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0a0c10] scale-[1.05] z-30 shadow-2xl' 
+                            : 'hover:scale-[1.02]'
                       }`}
                       style={{
                         left: `${node.x ?? 550}px`,
@@ -1567,6 +1591,7 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
                     >
                       {/* Interactive Connection Ports (Right & Left) */}
                       <div
+                        onMouseDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (isConnectMode && connectSourceNodeId) {
@@ -1580,7 +1605,7 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
                           } else {
                             setIsConnectMode(true);
                             setConnectSourceNodeId(node.id);
-                            showToast('نود مقصد را برای ایجاد اتصال انتخاب کنید');
+                            showToast(`نود مبدأ «${node.title}» انتخاب شد. حالا روی نود مقصد کلیک کنید`);
                           }
                         }}
                         className={`absolute -right-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-[#161b22] border-2 ${
@@ -1594,6 +1619,7 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
                       </div>
 
                       <div
+                        onMouseDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (isConnectMode && connectSourceNodeId) {
@@ -1607,7 +1633,7 @@ function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDelete
                           } else {
                             setIsConnectMode(true);
                             setConnectSourceNodeId(node.id);
-                            showToast('نود مقصد را برای ایجاد اتصال انتخاب کنید');
+                            showToast(`نود مبدأ «${node.title}» انتخاب شد. حالا روی نود مقصد کلیک کنید`);
                           }
                         }}
                         className={`absolute -left-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-[#161b22] border-2 ${
