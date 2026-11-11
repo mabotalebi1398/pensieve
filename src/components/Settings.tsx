@@ -259,7 +259,7 @@ export default function SettingsComponent({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-1">
           {MODULE_ITEMS.map((item) => {
             const isEnabled = settings.enabledModules?.[item.id] !== false;
             const Icon = item.icon;
@@ -267,27 +267,27 @@ export default function SettingsComponent({
               <div
                 key={item.id}
                 onClick={() => toggleModule(item.id)}
-                className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-start justify-between gap-3 select-none ${
+                className={`p-4 rounded-xl border transition-all cursor-pointer flex items-start justify-between gap-3.5 select-none ${
                   isEnabled
-                    ? 'bg-[#161b24] border-[#2b3548] hover:border-[#3b4863]'
+                    ? 'bg-[#161b24] border-[#2b3548] hover:border-[#3b4863] shadow-sm'
                     : 'bg-[#0d1017]/60 border-[#1d222e] opacity-50 hover:opacity-75'
                 }`}
               >
-                <div className="flex items-start gap-2.5">
-                  <div className={`p-2 rounded-lg border shrink-0 ${
+                <div className="flex items-start gap-3">
+                  <div className={`p-2.5 rounded-xl border shrink-0 ${
                     isEnabled ? 'bg-[#1f2533] text-[#58a6ff] border-[#303c54]' : 'bg-[#161a22] text-[#8b949e] border-[#21262d]'
                   }`}>
-                    <Icon className="w-4 h-4" />
+                    <Icon className="w-5 h-5" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-[#f0f3f6]">{item.label}</h4>
-                    <p className="text-[11px] text-[#8b949e] mt-0.5 line-clamp-1">{item.desc}</p>
+                    <h4 className="text-[13.5px] font-bold text-[#f0f3f6]">{item.label}</h4>
+                    <p className="text-xs text-[#8b949e] mt-1 line-clamp-2 leading-relaxed">{item.desc}</p>
                   </div>
                 </div>
 
-                <div className={`shrink-0 text-xs font-mono px-2 py-0.5 rounded-md border ${
+                <div className={`shrink-0 text-xs font-mono font-bold px-2.5 py-1 rounded-md border ${
                   isEnabled
-                    ? 'bg-[#238636]/20 text-[#3fb950] border-[#238636]/40'
+                    ? 'bg-[#238636]/25 text-[#3fb950] border-[#238636]/40'
                     : 'bg-[#21262d] text-[#8b949e] border-[#30363d]'
                 }`}>
                   {isEnabled ? 'فعال' : 'خاموش'}

@@ -1125,7 +1125,7 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                         left: `${node.x ?? 550}px`,
                         top: `${node.y ?? 100}px`,
                         transform: 'translate(-50%, -50%)',
-                        minWidth: isRoot ? '180px' : '150px',
+                        minWidth: isRoot ? '190px' : '165px',
                         backgroundColor: '#161b22',
                         border: `1.5px solid ${isSelected ? '#388bfd' : nodeColor}`,
                         color: '#f0f3f6'
@@ -1140,27 +1140,27 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                             handleToggleNodeComplete(node.id);
                           }}
                           className={`p-1 rounded-md transition-colors cursor-pointer ${
-                            node.completed ? 'text-emerald-400' : 'text-[#5A636A] hover:text-[#AFB3B7]'
+                            node.completed ? 'text-emerald-400' : 'text-[#8b949e] hover:text-[#f0f3f6]'
                           }`}
                           title={node.completed ? 'تکمیل‌شده' : 'علامت به عنوان تکمیل'}
                         >
-                          {node.completed ? <CheckCircle2 className="w-4 h-4" /> : <Circle className="w-4 h-4" />}
+                          {node.completed ? <CheckCircle2 className="w-4.5 h-4.5" /> : <Circle className="w-4.5 h-4.5" />}
                         </button>
 
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5">
                           {nodeResourcesCount > 0 && (
                             <span 
-                              className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-[#2D4A53]/50 text-[#69818D] flex items-center gap-0.5"
+                              className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[#1f2430] text-[#58a6ff] border border-[#2d374a] flex items-center gap-1"
                               title={`${nodeResourcesCount} منبع متصل به این نود`}
                             >
-                              <Paperclip className="w-2.5 h-2.5" />
+                              <Paperclip className="w-3 h-3" />
                               {nodeResourcesCount}
                             </span>
                           )}
 
                           <span 
-                            className="w-2.5 h-2.5 rounded-full" 
-                            style={{ backgroundColor: node.color || '#69818D' }} 
+                            className="w-3 h-3 rounded-full border border-black/30" 
+                            style={{ backgroundColor: nodeColor }} 
                           />
                         </div>
                       </div>
@@ -1177,7 +1177,7 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                             if (e.key === 'Enter') handleSaveNodeTitle(node.id);
                             if (e.key === 'Escape') setEditingNodeId(null);
                           }}
-                          className="w-full bg-[#0D1F23] border border-[#69818D] text-xs font-bold text-[#F0F4F8] px-2 py-1 rounded-lg focus:outline-none"
+                          className="w-full bg-[#0d1117] border border-[#388bfd] text-sm font-bold text-[#f0f3f6] px-2.5 py-1.5 rounded-lg focus:outline-none"
                         />
                       ) : (
                         <div 
@@ -1185,8 +1185,8 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                             setEditingNodeId(node.id);
                             setEditingNodeTitle(node.title);
                           }}
-                          className={`text-xs font-bold truncate text-right ${
-                            node.completed ? 'line-through text-[#5A636A]' : 'text-[#F0F4F8]'
+                          className={`text-[13.5px] font-bold text-right leading-relaxed ${
+                            node.completed ? 'line-through text-[#6e7681]' : 'text-[#f0f3f6]'
                           }`}
                         >
                           {node.title}
@@ -1735,25 +1735,25 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                 <div className="h-4 w-px bg-[#2D4A53]" />
 
                 {/* 5. Zoom In / Zoom Out Controls */}
-                <div className="flex items-center gap-1 bg-[#0D1F23] rounded-xl p-0.5 border border-[#2D4A53]">
+                <div className="flex items-center gap-1.5 bg-[#0d1117] rounded-xl p-1 border border-[#21262d]">
                   <button
                     type="button"
                     onClick={() => setZoom(z => Math.min(2.0, z + 0.1))}
-                    className="p-1 text-[#AFB3B7] hover:text-white cursor-pointer"
+                    className="p-1.5 text-[#8b949e] hover:text-[#58a6ff] cursor-pointer transition-colors"
                     title="بزرگ‌نمایی (+)"
                   >
-                    <ZoomIn className="w-3.5 h-3.5" />
+                    <ZoomIn className="w-4 h-4" />
                   </button>
-                  <span className="text-[10px] font-mono text-[#69818D] font-bold px-1">
+                  <span className="text-xs font-mono text-[#58a6ff] font-bold px-1.5">
                     {Math.round(zoom * 100)}%
                   </span>
                   <button
                     type="button"
                     onClick={() => setZoom(z => Math.max(0.4, z - 0.1))}
-                    className="p-1 text-[#AFB3B7] hover:text-white cursor-pointer"
+                    className="p-1.5 text-[#8b949e] hover:text-[#58a6ff] cursor-pointer transition-colors"
                     title="کوچک‌نمایی (-)"
                   >
-                    <ZoomOut className="w-3.5 h-3.5" />
+                    <ZoomOut className="w-4 h-4" />
                   </button>
                 </div>
               </div>

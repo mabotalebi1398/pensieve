@@ -837,10 +837,10 @@ export default function Dashboard({
                   </button>
                   <button 
                     onClick={onTogglePlay}
-                    className="p-2 bg-stone-900 dark:bg-white text-white dark:text-stone-900 rounded-full hover:scale-105 active:scale-95 shadow-sm cursor-pointer"
-                    style={{ color: '#000000' }}
+                    className="p-2 bg-[#1f6feb] hover:bg-[#388bfd] text-white rounded-full hover:scale-105 active:scale-95 shadow-sm cursor-pointer flex items-center justify-center"
+                    title={isPlaying ? 'توقف' : 'پخش'}
                   >
-                    {isPlaying ? <Pause className="w-3.5 h-3.5 fill-current" style={{ color: '#000000' }} /> : <Play className="w-3.5 h-3.5 fill-current" style={{ color: '#000000' }} />}
+                    {isPlaying ? <Pause className="w-3.5 h-3.5 fill-current text-white" /> : <Play className="w-3.5 h-3.5 fill-current text-white" />}
                   </button>
                   <button 
                     onClick={onNextTrack}
@@ -1615,9 +1615,39 @@ export default function Dashboard({
 
       {/* UNIFIED DYNAMIC DASHBOARD CARDS GRID WITH DRAG & DROP AND RESIZING */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5" id="cortex-top-cards-row">
-        {widgets.filter(w => w.visible).map(w => renderWidget(w.id))}
+        {widgets.filter(w => {
+          if (!w.visible) return false;
+          const map: Record<string, string> = {
+            player: 'player',
+            finance: 'finance',
+            crm_summary: 'crm',
+            tasks_summary: 'tasks',
+            journal_prompt: 'journals',
+            goals_summary: 'goals',
+            docs_summary: 'docs',
+            weekly_planner: 'planner',
+            habits_chart: 'habits',
+          };
+          const mod = map[w.id];
+          return !mod || (state.settings.enabledModules as any)?.[mod] !== false;
+        }).map(w => renderWidget(w.id))}
 
-        {widgets.filter(w => w.visible).length === 0 && (
+        {widgets.filter(w => {
+          if (!w.visible) return false;
+          const map: Record<string, string> = {
+            player: 'player',
+            finance: 'finance',
+            crm_summary: 'crm',
+            tasks_summary: 'tasks',
+            journal_prompt: 'journals',
+            goals_summary: 'goals',
+            docs_summary: 'docs',
+            weekly_planner: 'planner',
+            habits_chart: 'habits',
+          };
+          const mod = map[w.id];
+          return !mod || (state.settings.enabledModules as any)?.[mod] !== false;
+        }).length === 0 && (
           <div className="col-span-12 py-16 text-center glass-card rounded-2xl p-8 border border-dashed border-stone-300 dark:border-white/10">
             <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
               <Sliders className="w-7 h-7" />

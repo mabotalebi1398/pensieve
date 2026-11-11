@@ -1133,21 +1133,21 @@ export default function App() {
         id="navigation-sidebar"
         className={`fixed inset-y-0 right-0 top-0 bottom-0 h-screen max-h-screen z-40 bg-[#0d1017] border-y-0 border-l border-[#1f2430] flex flex-col justify-between transform transition-all duration-200 md:translate-x-0 md:sticky md:top-0 md:h-screen shadow-2xl ${
           isSidebarOpen ? 'translate-x-0' : 'translate-x-full'
-        } ${isSidebarCollapsed ? 'md:w-16' : 'md:w-60'} w-60 shrink-0 overflow-hidden`}
+        } ${isSidebarCollapsed ? 'md:w-18' : 'md:w-68'} w-68 shrink-0 overflow-hidden`}
       >
         <div className="flex flex-col h-full min-h-0 flex-1">
           {/* 1. Sidebar Top Header */}
           <div className={`border-b border-[#1f2430] flex items-center bg-[#11141c] transition-all ${
-            isSidebarCollapsed ? "px-2 py-3.5 justify-center" : "px-3.5 py-3 justify-between"
+            isSidebarCollapsed ? "px-2 py-4 justify-center" : "px-4 py-3.5 justify-between"
           }`}>
-            <div className="flex items-center gap-2.5 overflow-hidden shrink-0">
-              <div className="p-2 rounded-xl bg-[#1a202c] text-[#58a6ff] border border-[#2c364a] shrink-0">
-                <Brain className="w-4 h-4" />
+            <div className="flex items-center gap-3 overflow-hidden shrink-0">
+              <div className="p-2.5 rounded-xl bg-[#1a202c] text-[#58a6ff] border border-[#2c364a] shrink-0 shadow-xs">
+                <Brain className="w-5 h-5" />
               </div>
               {!isSidebarCollapsed && (
                 <div className="text-right">
-                  <h1 className="font-bold text-xs tracking-wider text-[#f0f3f6]">PENSIV</h1>
-                  <span className="text-[10px] text-[#8b949e] block font-mono">Antigravity Edition</span>
+                  <h1 className="font-extrabold text-sm tracking-wider text-[#f0f3f6]">PENSIV</h1>
+                  <span className="text-[11px] text-[#8b949e] block font-mono">Antigravity Edition</span>
                 </div>
               )}
             </div>
@@ -1160,7 +1160,7 @@ export default function App() {
               }`}
               title={isSidebarCollapsed ? "باز کردن منو" : "بستن منو"}
             >
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ChevronRight className="w-4 h-4" />
             </button>
 
             {/* Mobile close sidebar */}
@@ -1168,32 +1168,32 @@ export default function App() {
               onClick={() => setIsSidebarOpen(false)}
               className="md:hidden p-1.5 rounded-lg text-[#8b949e] hover:bg-[#1f2430]"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
 
           {/* Expand button when collapsed */}
           {isSidebarCollapsed && (
-            <div className="hidden md:flex justify-center py-2 border-b border-[#1f2430]">
+            <div className="hidden md:flex justify-center py-2.5 border-b border-[#1f2430]">
               <button
                 onClick={() => setIsSidebarCollapsed(false)}
-                className="p-1.5 hover:bg-[#1f2430] rounded-lg text-[#8b949e] hover:text-[#f0f3f6] transition-colors cursor-pointer"
+                className="p-2 hover:bg-[#1f2430] rounded-lg text-[#8b949e] hover:text-[#f0f3f6] transition-colors cursor-pointer"
                 title="باز کردن منو"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
+                <ChevronLeft className="w-4 h-4" />
               </button>
             </div>
           )}
 
           {/* 2. Navigation Items List */}
-          <nav className="p-2 space-y-1 flex-1 overflow-y-auto custom-scrollbar" id="sidebar-main-nav">
+          <nav className="p-2.5 space-y-1.5 flex-1 overflow-y-auto custom-scrollbar" id="sidebar-main-nav">
             {navItems.map((item) => {
               const IconComp = item.icon;
               const isActive = activeTab === item.id;
               return (
                 <React.Fragment key={item.id}>
                   {item.id === 'settings' && (
-                    <div className="my-1.5 border-t border-[#1f2430]" />
+                    <div className="my-2 border-t border-[#1f2430]" />
                   )}
 
                   <button
@@ -1201,30 +1201,30 @@ export default function App() {
                       setActiveTab(item.id);
                       setIsSidebarOpen(false);
                     }}
-                    className={`w-full flex items-center rounded-xl text-xs transition-all duration-150 text-right cursor-pointer group ${
-                      isSidebarCollapsed ? "justify-center p-2.5" : "gap-2.5 px-3 py-2"
+                    className={`w-full flex items-center rounded-xl transition-all duration-150 text-right cursor-pointer group ${
+                      isSidebarCollapsed ? "justify-center p-3" : "gap-3 px-3.5 py-2.5"
                     } ${
                       isActive 
-                        ? "bg-[#1f2637] text-[#58a6ff] font-semibold border border-[#2d3a52] shadow-xs" 
+                        ? "bg-[#1f2637] text-[#58a6ff] font-bold border border-[#2d3a52] shadow-sm" 
                         : "text-[#8b949e] hover:bg-[#151923] hover:text-[#f0f3f6]"
                     }`}
                     title={item.label}
                   >
                     <div className="relative shrink-0 flex items-center justify-center">
-                      <IconComp className={`w-4 h-4 shrink-0 ${isActive ? "text-[#58a6ff]" : "text-[#8b949e] group-hover:text-[#f0f3f6]"}`} />
+                      <IconComp className={`w-5 h-5 shrink-0 ${isActive ? "text-[#58a6ff]" : "text-[#8b949e] group-hover:text-[#f0f3f6]"}`} />
                       {item.isLocked && isSidebarCollapsed && (
-                        <div className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#f85149]" />
+                        <div className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#f85149]" />
                       )}
                     </div>
                     {!isSidebarCollapsed && (
                       <>
-                        <span className={`flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-xs ${
-                          isActive ? "text-[#f0f3f6] font-semibold" : "text-[#8b949e] group-hover:text-[#f0f3f6]"
+                        <span className={`flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[13.5px] leading-relaxed ${
+                          isActive ? "text-[#f0f3f6] font-bold" : "text-[#8b949e] group-hover:text-[#f0f3f6] font-medium"
                         }`}>
                           {item.label}
                         </span>
                         {item.isLocked && (
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-[#21262d] text-[#8b949e] border border-[#30363d] shrink-0">
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#21262d] text-[#8b949e] border border-[#30363d] shrink-0">
                             PRO
                           </span>
                         )}
@@ -1238,21 +1238,21 @@ export default function App() {
         </div>
 
         {/* 3. Sidebar Bottom User Footer */}
-        <div className={`p-3 border-t border-[#1f2430] bg-[#11141c] flex items-center ${
+        <div className={`p-3.5 border-t border-[#1f2430] bg-[#11141c] flex items-center ${
           isSidebarCollapsed ? 'justify-center' : 'justify-between'
         }`}>
           {!isSidebarCollapsed ? (
-            <div className="flex items-center gap-2 overflow-hidden flex-1">
-              <div className="w-7 h-7 rounded-lg bg-[#1f2430] text-[#58a6ff] flex items-center justify-center font-bold text-xs border border-[#2c364a] shrink-0">
+            <div className="flex items-center gap-2.5 overflow-hidden flex-1">
+              <div className="w-8 h-8 rounded-lg bg-[#1f2430] text-[#58a6ff] flex items-center justify-center font-bold text-sm border border-[#2c364a] shrink-0">
                 {state.settings.userName ? state.settings.userName.charAt(0).toUpperCase() : 'P'}
               </div>
               <div className="text-right overflow-hidden flex-1">
-                <span className="text-xs font-semibold block truncate text-[#f0f3f6]">{state.settings.userName}</span>
+                <span className="text-xs font-bold block truncate text-[#f0f3f6]">{state.settings.userName}</span>
                 <span className="text-[10px] text-[#8b949e] block font-mono">Antigravity</span>
               </div>
             </div>
           ) : (
-            <div className="w-7 h-7 rounded-lg bg-[#1f2430] text-[#58a6ff] flex items-center justify-center font-bold text-xs border border-[#2c364a]">
+            <div className="w-8 h-8 rounded-lg bg-[#1f2430] text-[#58a6ff] flex items-center justify-center font-bold text-sm border border-[#2c364a]">
               {state.settings.userName ? state.settings.userName.charAt(0).toUpperCase() : 'P'}
             </div>
           )}

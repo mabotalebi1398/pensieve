@@ -33,6 +33,9 @@ select {
 html,
 html.dark {
   color-scheme: dark;
+  font-size: 15.5px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body,
@@ -41,6 +44,7 @@ html.dark body {
   color: #c9d1d9 !important;
   margin: 0;
   padding: 0;
+  line-height: 1.6;
 }
 
 /* Surface & Card Standards */
@@ -70,6 +74,8 @@ html.dark body {
   border: 1px solid #30363d !important;
   color: #c9d1d9 !important;
   border-radius: 0.75rem;
+  padding: 0.55rem 0.95rem;
+  font-size: 0.85rem;
   transition: all 0.15s ease-in-out;
 }
 
@@ -84,6 +90,9 @@ html.dark body {
   border: 1px solid #388bfd !important;
   color: #ffffff !important;
   border-radius: 0.75rem;
+  padding: 0.55rem 1rem;
+  font-size: 0.85rem;
+  font-weight: 600;
   transition: all 0.15s ease-in-out;
   box-shadow: 0 2px 8px rgba(31, 111, 235, 0.3) !important;
 }
