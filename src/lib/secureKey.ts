@@ -1,0 +1,62 @@
+/**
+ * Bridge to the secure APIs exposed by electron.cjs / preload.cjs.
+ *
+ * The Gemini API key lives in the OS credential store (Electron safeStorage),
+ * NOT in localStorage / AppState, so it never ends up in JSON backups or
+ * Google Drive sync. Calls to our own local server also carry the per-launch
+ * token. Outside Electron (e.g. `vite dev` in a browser tab) these degrade
+ * gracefully to no-ops.
+ */
+
+declare global {
+  interface Window {
+    pensivInternal?: { localToken: string };
+    pensivSecure?: {
+      getApiKey: () => Promise<string>;
+      setApiKey: (key: string) => Promise<boolean>;
+      clearApiKey: () => Promise<boolean>;
+      chooseBackupDir: () => Promise<string | null>;
+    };
+  }
+}
+
+export async function getGeminiApiKey(): Promise<string> {
+  if (window.pensivSecure) {
+    try {
+      return (await window.pensivSecure.getApiKey()) || '';
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+export async function setGeminiApiKey(key: string): Promise<void> {
+  if (window.pensivSecure) await window.pensivSecure.setApiKey(key);
+}
+
+export async function clearGeminiApiKey(): Promise<void> {
+  if (window.pensivSecure) await window.pensivSecure.clearApiKey();
+}
+
+/** Native OS folder dialog (desktop app only). Resolves to the approved absolute path, or null. */
+export async function chooseBackupDirNative(): Promise<string | null> {
+  if (!window.pensivSecure?.chooseBackupDir) return null;
+  try {
+    return await window.pensivSecure.chooseBackupDir();
+  } catch {
+    return null;
+  }
+}
+
+/** Per-launch token header required by every /api/* route of our local server. */
+export function getLocalTokenHeaders(): Record<string, string> {
+  const token = window.pensivInternal?.localToken;
+  return token ? { 'x-pensiv-token': token } : {};
+}
+
+/** fetch() for our own /api/* routes: automatically adds the local token header. */
+export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const headers = { ...getLocalTokenHeaders(), ...((init.headers as Record<string, string>) || {}) };
+  return fetch(input, { ...init, headers });
+}

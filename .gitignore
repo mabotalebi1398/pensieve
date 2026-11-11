@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+dist-installer/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+# default relative backup folder if the app is ever started from the repo root
+pensiv_backups/
+
+# AI Studio working files
+.aistudio/
