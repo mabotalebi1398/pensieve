@@ -9,7 +9,7 @@ import {
   Play, Pause, Square, Volume2, AlignLeft, ChevronDown, ChevronUp,
   Minimize2, Share2, Layers2
 } from 'lucide-react';
-import { MindMap as MindMapType, MindMapNode, MindMapResource, MindMapResourceType } from '../types';
+import { MindMap as MindMapType, MindMapNode, MindMapResource, MindMapResourceType, MindMapConnection } from '../types';
 import { saveMindMapAudio, getMindMapAudio } from '../utils/audioStorage';
 
 interface MindMapProps {
@@ -20,13 +20,13 @@ interface MindMapProps {
 }
 
 const COLOR_OPTIONS = [
+  '#f1e05a', // Yellow (Subtopic 1)
+  '#f0883e', // Orange (Subtopic 2)
+  '#39c5bb', // Cyan / Turquoise (Subtopic 3)
+  '#a371f7', // Purple / Violet (Subtopic 4)
   '#388bfd', // Modern Blue
   '#3fb950', // Emerald Green
-  '#a371f7', // Purple
-  '#d29922', // Amber Gold
-  '#f85149', // Coral Red
-  '#56d4dd', // Cyan
-  '#db61a2', // Pink Rose
+  '#f778ba', // Pink Rose
   '#8b949e', // Steel Gray
 ];
 
@@ -38,15 +38,16 @@ function extractYouTubeId(url: string): string | null {
   return (match && /^[A-Za-z0-9_-]{11}$/.test(match[2])) ? match[2] : null;
 }
 
-// Smart connector anchor calculation for Mind Map lines
+// Smart connector anchor calculation for Mind Map capsule lines
 function getConnectorPath(
   parent: { x?: number; y?: number; isRoot?: boolean },
   node: { x?: number; y?: number }
 ): { path: string; sx: number; sy: number; tx: number; ty: number } {
-  const pw = parent.isRoot ? 95 : 85;
-  const ph = parent.isRoot ? 38 : 36;
-  const cw = 85;
-  const ch = 36;
+  // Capsule dimensions: Root is wider, subnodes are sleek pills
+  const pw = parent.isRoot ? 90 : 75;
+  const ph = parent.isRoot ? 24 : 20;
+  const cw = 75;
+  const ch = 20;
 
   const px = parent.x ?? 550;
   const py = parent.y ?? 100;
@@ -109,6 +110,33 @@ function getConnectorPath(
 
   const path = `M ${Math.round(sx)} ${Math.round(sy)} C ${Math.round(cx1)} ${Math.round(cy1)}, ${Math.round(cx2)} ${Math.round(cy2)}, ${Math.round(tx)} ${Math.round(ty)}`;
   return { path, sx, sy, tx, ty };
+}
+
+// Dotted arc curve calculation for cross-branch connections (like the "Connection" in the reference graphic)
+function getCrossConnectionPath(
+  source: { x?: number; y?: number },
+  target: { x?: number; y?: number }
+): { path: string; midX: number; midY: number } {
+  const sx = source.x ?? 550;
+  const sy = source.y ?? 250;
+  const tx = target.x ?? 550;
+  const ty = target.y ?? 250;
+
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+
+  // Perpendicular curve arc
+  const midX = (sx + tx) / 2;
+  const midY = (sy + ty) / 2;
+  const arcHeight = Math.min(65, Math.max(28, dist * 0.22));
+
+  // Bow arc outward
+  const cpX = midX + (dy / (dist || 1)) * arcHeight;
+  const cpY = midY - (dx / (dist || 1)) * arcHeight;
+
+  const path = `M ${Math.round(sx)} ${Math.round(sy)} Q ${Math.round(cpX)} ${Math.round(cpY)}, ${Math.round(tx)} ${Math.round(ty)}`;
+  return { path, midX: Math.round(cpX), midY: Math.round(cpY) };
 }
 
 // Calculate balanced two-sided Mind Map layout (radial / horizontal tree)
@@ -612,29 +640,55 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
 
   const handleConnectNodes = (sourceId: string, targetId: string) => {
     if (!activeMap || sourceId === targetId) return;
-    if (isDescendant(activeMap.nodes, targetId, sourceId)) {
-      showToast('خطا: ایجاد حلقه در نقشه مجاز نیست');
-      setIsConnectMode(false);
-      setConnectSourceNodeId(null);
-      return;
-    }
 
-    const updated = activeMap.nodes.map(n => {
-      if (n.id === targetId) {
-        return { ...n, parentId: sourceId };
+    const sourceNode = activeMap.nodes.find(n => n.id === sourceId);
+    const targetNode = activeMap.nodes.find(n => n.id === targetId);
+    if (!sourceNode || !targetNode) return;
+
+    // Case 1: Target has no parent and doesn't create a loop -> Tree Parent-Child connection
+    if (!targetNode.parentId && !isDescendant(activeMap.nodes, targetId, sourceId)) {
+      const updated = activeMap.nodes.map(n => n.id === targetId ? { ...n, parentId: sourceId } : n);
+      onUpdateMindMap({
+        ...activeMap,
+        nodes: updated,
+        updatedAt: new Date().toISOString()
+      });
+      showToast('شاخه به نود متصل شد');
+    } else {
+      // Case 2: Cross-branch connection (dotted arc line labeled "اتصال")
+      const existing = (activeMap.connections || []).find(
+        c => (c.fromId === sourceId && c.toId === targetId) || (c.fromId === targetId && c.toId === sourceId)
+      );
+      if (existing) {
+        showToast('این دو نود قبلاً با اتصال متقاطع متصل شده‌اند');
+      } else {
+        const newConnection: MindMapConnection = {
+          id: 'conn_' + Date.now(),
+          fromId: sourceId,
+          toId: targetId,
+          label: 'اتصال'
+        };
+        onUpdateMindMap({
+          ...activeMap,
+          connections: [...(activeMap.connections || []), newConnection],
+          updatedAt: new Date().toISOString()
+        });
+        showToast('اتصال بین‌شاخه‌ای با موفقیت برقرار شد');
       }
-      return n;
-    });
-
-    onUpdateMindMap({
-      ...activeMap,
-      nodes: updated,
-      updatedAt: new Date().toISOString()
-    });
+    }
 
     setIsConnectMode(false);
     setConnectSourceNodeId(null);
-    showToast('اتصال با موفقیت برقرار شد');
+  };
+
+  const handleDeleteConnection = (connId: string) => {
+    if (!activeMap || !activeMap.connections) return;
+    onUpdateMindMap({
+      ...activeMap,
+      connections: activeMap.connections.filter(c => c.id !== connId),
+      updatedAt: new Date().toISOString()
+    });
+    showToast('اتصال متقاطع حذف شد');
   };
 
   const handleDisconnectNode = (nodeId: string) => {
@@ -1299,31 +1353,103 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                       </g>
                     );
                   })()}
+
+                  {/* Cross-Branch Dotted Arcs (Connections between separate subtopics) */}
+                  {activeMap?.connections?.map((conn) => {
+                    const src = activeMap.nodes.find(n => n.id === conn.fromId);
+                    const tgt = activeMap.nodes.find(n => n.id === conn.toId);
+                    if (!src || !tgt) return null;
+
+                    const { path, midX, midY } = getCrossConnectionPath(
+                      { x: src.x, y: src.y },
+                      { x: tgt.x, y: tgt.y }
+                    );
+
+                    return (
+                      <g key={`cross-${conn.id}`} className="group cursor-pointer">
+                        {/* Glow / Hit area */}
+                        <path
+                          d={path}
+                          fill="none"
+                          stroke="#388bfd"
+                          strokeWidth="12"
+                          strokeOpacity="0.0"
+                          className="hover:stroke-opacity-20 transition-all pointer-events-auto"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (window.confirm('آیا مایل به حذف این اتصال هستید؟')) {
+                              handleDeleteConnection(conn.id);
+                            }
+                          }}
+                        />
+                        {/* Elegant Dotted Arc Curve */}
+                        <path
+                          d={path}
+                          fill="none"
+                          stroke="#8b949e"
+                          strokeWidth="2.2"
+                          strokeDasharray="4,4"
+                          strokeOpacity="0.85"
+                          className="group-hover:stroke-[#388bfd] group-hover:stroke-width-[3] transition-all"
+                        />
+                        {/* Midpoint "Connection" Pill Badge */}
+                        <foreignObject
+                          x={midX - 44}
+                          y={midY - 12}
+                          width="88"
+                          height="24"
+                          className="overflow-visible pointer-events-auto"
+                        >
+                          <div
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (window.confirm('آیا مایل به حذف این اتصال هستید؟')) {
+                                handleDeleteConnection(conn.id);
+                              }
+                            }}
+                            className="w-full h-full rounded-full bg-[#161b22] border border-[#30363d] group-hover:border-[#388bfd] text-[#c9d1d9] group-hover:text-white px-2 flex items-center justify-center text-[10px] font-bold shadow-md select-none transition-all hover:scale-105"
+                            title="اتصال بین‌شاخه‌ای (کلیک برای حذف)"
+                          >
+                            <span>{conn.label || 'اتصال'}</span>
+                          </div>
+                        </foreignObject>
+                      </g>
+                    );
+                  })}
                 </svg>
 
-                {/* Nodes rendering on Canvas */}
+                {/* Nodes rendering on Canvas: Stadium / Pill Design */}
                 {activeMap?.nodes.map((node) => {
                   const isSelected = selectedNodeId === node.id;
                   const isRoot = node.parentId === null;
                   const nodeResourcesCount = getNodeResourceCount(node.id);
-                  const nodeColor = node.color || '#388bfd';
+                  const nodeColor = node.color || (isRoot ? '#1f6feb' : '#388bfd');
 
                   return (
                     <div
                       key={node.id}
                       onMouseDown={(e) => handleNodeMouseDown(e, node)}
-                      className={`mindmap-node-card group absolute cursor-pointer transition-all rounded-xl p-3 flex flex-col gap-1.5 shadow-xl ${
+                      className={`mindmap-node-pill group absolute cursor-pointer select-none transition-all rounded-full flex items-center justify-between gap-2 shadow-lg ${
+                        isRoot
+                          ? 'px-6 py-3.5 z-20'
+                          : 'px-4 py-2 z-10'
+                      } ${
                         isSelected 
-                          ? 'ring-2 ring-[#388bfd] ring-offset-2 ring-offset-[#0a0c10] scale-[1.03] z-20 shadow-2xl' 
-                          : 'z-10 hover:border-[#58a6ff]/70'
+                          ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0a0c10] scale-[1.05] z-30 shadow-2xl' 
+                          : 'hover:scale-[1.02]'
                       }`}
                       style={{
                         left: `${node.x ?? 550}px`,
                         top: `${node.y ?? 100}px`,
                         transform: 'translate(-50%, -50%)',
-                        minWidth: isRoot ? '190px' : '165px',
+                        minWidth: isRoot ? '175px' : '140px',
                         backgroundColor: '#161b22',
-                        border: `1.5px solid ${isSelected ? '#388bfd' : nodeColor}`,
+                        border: isRoot ? '2.5px solid #388bfd' : `2px solid ${nodeColor}`,
+                        boxShadow: isRoot 
+                          ? '0 0 25px rgba(56,139,253,0.35)' 
+                          : isSelected 
+                            ? `0 0 20px ${nodeColor}66` 
+                            : `0 4px 14px rgba(0,0,0,0.5)`,
                         color: '#f0f3f6'
                       }}
                     >
@@ -1370,80 +1496,90 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                         <div className="w-1.5 h-1.5 rounded-full bg-white pointer-events-none" />
                       </div>
 
-                      {/* Top Bar: Checkbox + Color tag + Resources indicator */}
-                      <div className="flex items-center justify-between gap-2">
+                      {/* Left Side: Completion Toggle or Root Indicator */}
+                      {!isRoot ? (
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleToggleNodeComplete(node.id);
                           }}
-                          className={`p-1 rounded-md transition-colors cursor-pointer ${
-                            node.completed ? 'text-emerald-400' : 'text-[#8b949e] hover:text-[#f0f3f6]'
+                          className={`p-0.5 rounded-full transition-colors cursor-pointer shrink-0 ${
+                            node.completed ? 'text-emerald-400' : 'text-[#8b949e] hover:text-white'
                           }`}
                           title={node.completed ? 'تکمیل‌شده' : 'علامت به عنوان تکمیل'}
                         >
-                          {node.completed ? <CheckCircle2 className="w-4.5 h-4.5" /> : <Circle className="w-4.5 h-4.5" />}
+                          {node.completed ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Circle className="w-3.5 h-3.5" />}
                         </button>
-
-                        <div className="flex items-center gap-1.5">
-                          {nodeResourcesCount > 0 && (
-                            <span 
-                              className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[#1f2430] text-[#58a6ff] border border-[#2d374a] flex items-center gap-1"
-                              title={`${nodeResourcesCount} منبع متصل به این نود`}
-                            >
-                              <Paperclip className="w-3 h-3" />
-                              {nodeResourcesCount}
-                            </span>
-                          )}
-
-                          <span 
-                            className="w-3 h-3 rounded-full border border-black/30" 
-                            style={{ backgroundColor: nodeColor }} 
-                          />
-                        </div>
-                      </div>
-
-                      {/* Title: Double click or click to edit */}
-                      {editingNodeId === node.id ? (
-                        <input
-                          autoFocus
-                          type="text"
-                          value={editingNodeTitle}
-                          onChange={(e) => setEditingNodeTitle(e.target.value)}
-                          onBlur={() => handleSaveNodeTitle(node.id)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') handleSaveNodeTitle(node.id);
-                            if (e.key === 'Escape') setEditingNodeId(null);
-                          }}
-                          className="w-full bg-[#0d1117] border border-[#388bfd] text-sm font-bold text-[#f0f3f6] px-2.5 py-1.5 rounded-lg focus:outline-none"
-                        />
                       ) : (
-                        <div 
-                          onDoubleClick={() => {
-                            setEditingNodeId(node.id);
-                            setEditingNodeTitle(node.title);
-                          }}
-                          className={`text-[13.5px] font-bold text-right leading-relaxed ${
-                            node.completed ? 'line-through text-[#6e7681]' : 'text-[#f0f3f6]'
-                          }`}
-                        >
-                          {node.title}
-                        </div>
+                        <span 
+                          className="w-2.5 h-2.5 rounded-full shrink-0 shadow-[0_0_8px_#388bfd]" 
+                          style={{ backgroundColor: '#388bfd' }} 
+                        />
                       )}
 
-                      {/* Quick Add Child Button on bottom of node */}
+                      {/* Center: Title / Editing Input */}
+                      <div className="flex-1 text-center min-w-[70px] px-1">
+                        {editingNodeId === node.id ? (
+                          <input
+                            autoFocus
+                            type="text"
+                            value={editingNodeTitle}
+                            onChange={(e) => setEditingNodeTitle(e.target.value)}
+                            onBlur={() => handleSaveNodeTitle(node.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleSaveNodeTitle(node.id);
+                              if (e.key === 'Escape') setEditingNodeId(null);
+                            }}
+                            className="w-full bg-[#0d1117] border border-[#388bfd] text-xs font-bold text-[#f0f3f6] px-2 py-0.5 rounded-full text-center focus:outline-none"
+                          />
+                        ) : (
+                          <span 
+                            onDoubleClick={() => {
+                              setEditingNodeId(node.id);
+                              setEditingNodeTitle(node.title);
+                            }}
+                            className={`block truncate ${
+                              isRoot ? 'text-[14px] font-black tracking-wide' : 'text-[12.5px] font-bold'
+                            } ${node.completed ? 'line-through text-[#6e7681]' : 'text-[#f0f3f6]'}`}
+                            title={node.title}
+                          >
+                            {node.title}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Right Side: Resources count or color badge */}
+                      <div className="flex items-center gap-1 shrink-0">
+                        {nodeResourcesCount > 0 && (
+                          <span 
+                            className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-[#21262d] text-[#58a6ff] border border-[#30363d] flex items-center gap-0.5"
+                            title={`${nodeResourcesCount} منبع متصل`}
+                          >
+                            <Paperclip className="w-2.5 h-2.5" />
+                            {nodeResourcesCount}
+                          </span>
+                        )}
+
+                        {!isRoot && (
+                          <span 
+                            className="w-2 h-2 rounded-full shadow-sm" 
+                            style={{ backgroundColor: nodeColor }} 
+                          />
+                        )}
+                      </div>
+
+                      {/* Hover Sprout Quick '+' Button */}
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleAddChildNode(node.id);
                         }}
-                        className="mt-1.5 py-1 px-2.5 text-[11px] font-bold text-[#8b949e] hover:text-[#58a6ff] bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] hover:border-[#58a6ff]/50 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
-                        title="افزودن زیرشاخه به این نود"
+                        className="absolute -top-2.5 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-[#1f6feb] hover:bg-[#388bfd] text-white border-2 border-[#161b22] opacity-0 group-hover:opacity-100 transition-all flex items-center justify-center cursor-pointer shadow-md hover:scale-125 z-40"
+                        title="افزودن زیرشاخه به این نود (+)"
                       >
-                        <Plus className="w-3.5 h-3.5 text-[#58a6ff]" />
-                        <span>زیرشاخه</span>
+                        <Plus className="w-3 h-3 stroke-[3]" />
                       </button>
                     </div>
                   );
@@ -1452,20 +1588,154 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
 
               {/* Mode overlay indicator when Connect Mode is active */}
               {isConnectMode && (
-                <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 px-4 py-2 bg-[#2D4A53] border border-[#69818D] rounded-xl text-xs font-bold text-white shadow-xl flex items-center gap-2 animate-pulse">
-                  <Link2 className="w-4 h-4 text-[#69818D]" />
+                <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 px-4 py-2 bg-[#161b22] border border-amber-400/60 rounded-full text-xs font-bold text-amber-300 shadow-xl flex items-center gap-2 animate-pulse">
+                  <Link2 className="w-4 h-4 text-amber-400" />
                   <span>حالت اتصال: روی نود مبدأ و سپس نود مقصد کلیک کنید</span>
                   <button 
                     onClick={() => {
                       setIsConnectMode(false);
                       setConnectSourceNodeId(null);
                     }}
-                    className="p-1 hover:bg-[#132E35] rounded-md cursor-pointer mr-2"
+                    className="p-1 hover:bg-[#21262d] rounded-full cursor-pointer mr-2 text-white"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
               )}
+
+              {/* Floating Vertical Toolbar Beside Resources Panel (Left Edge of Canvas) */}
+              <div className="mindmap-vertical-toolbar absolute top-6 left-6 z-30 flex flex-col items-center gap-2 p-2 bg-[#161b22]/95 backdrop-blur-xl border border-[#30363d] rounded-2xl shadow-2xl">
+                {/* 1. Add New Sub-node / Node */}
+                <button
+                  type="button"
+                  onClick={() => handleAddChildNode(selectedNodeId || null)}
+                  className="w-9 h-9 bg-[#1f6feb] hover:bg-[#388bfd] text-white rounded-xl flex items-center justify-center shadow-[0_0_12px_rgba(56,139,253,0.35)] active:scale-95 transition-all cursor-pointer"
+                  title="افزودن شاخه / نود جدید"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                </button>
+
+                {/* 2. Connect Mode Button */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsConnectMode(!isConnectMode);
+                    setConnectSourceNodeId(null);
+                  }}
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer transition-all border ${
+                    isConnectMode
+                      ? 'bg-amber-500/20 text-amber-400 border-amber-500/50 shadow-md animate-pulse'
+                      : 'bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] hover:text-white border-[#30363d]'
+                  }`}
+                  title="اتصال کلیکی دو نود به یکدیگر"
+                >
+                  <Link2 className="w-4 h-4" />
+                </button>
+
+                {/* 3. Auto Layout Button (2-Sided Balanced Fan-out) */}
+                <button
+                  type="button"
+                  onClick={handleResetAutoLayout}
+                  className="w-9 h-9 bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] hover:text-white border border-[#30363d] rounded-xl flex items-center justify-center cursor-pointer transition-all"
+                  title="چیدمان مرتب متقارن دوطرفه (دقیقاً مشابه نمونه)"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
+
+                {/* Separator */}
+                <div className="w-5 h-px bg-[#30363d]" />
+
+                {/* 4. Selected Node Specific Controls (if a node is selected) */}
+                {selectedNode && (
+                  <>
+                    {/* Toggle complete */}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleNodeComplete(selectedNode.id)}
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer border ${
+                        selectedNode.completed ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' : 'bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] border-[#30363d]'
+                      }`}
+                      title={selectedNode.completed ? 'تکمیل‌شده' : 'علامت به عنوان تکمیل'}
+                    >
+                      {selectedNode.completed ? <CheckCircle2 className="w-4 h-4" /> : <Circle className="w-4 h-4" />}
+                    </button>
+
+                    {/* Rename Node */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingNodeId(selectedNode.id);
+                        setEditingNodeTitle(selectedNode.title);
+                      }}
+                      className="w-9 h-9 bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] hover:text-white border border-[#30363d] rounded-xl flex items-center justify-center cursor-pointer transition-all"
+                      title="ویرایش نام نود"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+
+                    {/* Color Family Palette Selector */}
+                    <div className="flex flex-col gap-1 py-1">
+                      {COLOR_OPTIONS.slice(0, 4).map(c => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => handleSetNodeColor(selectedNode.id, c)}
+                          className={`w-4 h-4 rounded-full transition-transform cursor-pointer ${
+                            selectedNode.color === c ? 'scale-125 ring-2 ring-white' : 'hover:scale-110'
+                          }`}
+                          style={{ backgroundColor: c }}
+                          title={`تغییر رنگ به پالت شاخه (${c})`}
+                        />
+                      ))}
+                    </div>
+
+                    {/* Disconnect from parent */}
+                    {selectedNode.parentId !== null && (
+                      <button
+                        type="button"
+                        onClick={() => handleDisconnectNode(selectedNode.id)}
+                        className="w-9 h-9 bg-[#21262d] hover:bg-[#30363d] text-[#8b949e] hover:text-amber-400 border border-[#30363d] rounded-xl flex items-center justify-center cursor-pointer transition-all"
+                        title="قطع اتصال از والد"
+                      >
+                        <Unlink className="w-4 h-4" />
+                      </button>
+                    )}
+
+                    {/* Delete Node */}
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteNode(selectedNode.id)}
+                      className="w-9 h-9 bg-[#21262d] hover:bg-[#30363d] text-[#8b949e] hover:text-rose-400 border border-[#30363d] rounded-xl flex items-center justify-center cursor-pointer transition-all"
+                      title="حذف نود و زیرشاخه‌ها"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+
+                    <div className="w-5 h-px bg-[#30363d]" />
+                  </>
+                )}
+
+                {/* 5. Zoom In / Zoom Out Controls */}
+                <button
+                  type="button"
+                  onClick={() => setZoom(z => Math.min(2.0, z + 0.1))}
+                  className="w-9 h-9 bg-[#21262d] hover:bg-[#30363d] text-[#8b949e] hover:text-[#58a6ff] border border-[#30363d] rounded-xl flex items-center justify-center cursor-pointer transition-colors"
+                  title="بزرگ‌نمایی (+)"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+                <span className="text-[10px] font-mono text-[#58a6ff] font-bold py-0.5">
+                  {Math.round(zoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setZoom(z => Math.max(0.4, z - 0.1))}
+                  className="w-9 h-9 bg-[#21262d] hover:bg-[#30363d] text-[#8b949e] hover:text-[#58a6ff] border border-[#30363d] rounded-xl flex items-center justify-center cursor-pointer transition-colors"
+                  title="کوچک‌نمایی (-)"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {/* ===================================================================
@@ -1855,148 +2125,8 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
             )}
 
             {/* ===================================================================
-               BOTTOM DOCKED TOOLBAR (نوار ابزار در پایین قرار دارد)
+               BOTTOM DOCKED TOOLBAR REMOVED - NOW DOCKED VERTICALLY BESIDE RESOURCES PANEL
                =================================================================== */}
-            <div className="mindmap-toolbar absolute bottom-5 left-1/2 -translate-x-1/2 z-30 max-w-[95%]">
-              <div className="glass-card px-4 py-2 rounded-2xl border border-[#30363d] bg-[#161b22]/95 backdrop-blur-xl shadow-2xl flex items-center gap-2 sm:gap-3 flex-wrap justify-center">
-                
-                {/* 1. Add New Sub-node / Node */}
-                <button
-                  type="button"
-                  onClick={() => handleAddChildNode(selectedNodeId || null)}
-                  className="px-3.5 py-1.5 bg-[#1f6feb] hover:bg-[#388bfd] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-[0_0_12px_rgba(56,139,253,0.35)] active:scale-95 transition-all cursor-pointer"
-                  title="افزودن نود یا زیرشاخه به نود انتخابی"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>افزودن شاخه</span>
-                </button>
-
-                <div className="h-4 w-px bg-[#30363d]" />
-
-                {/* 2. Connect Mode Button */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsConnectMode(!isConnectMode);
-                    setConnectSourceNodeId(null);
-                  }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all border ${
-                    isConnectMode
-                      ? 'bg-amber-500/20 text-amber-400 border-amber-500/50 shadow-md animate-pulse'
-                      : 'bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] hover:text-white border-[#30363d]'
-                  }`}
-                  title="اتصال کلیکی دو نود به یکدیگر"
-                >
-                  <Link2 className="w-3.5 h-3.5" />
-                  <span>{isConnectMode ? 'حالت اتصال (فعال)' : 'اتصال نودها'}</span>
-                </button>
-
-                {/* 3. Auto Layout Button */}
-                <button
-                  type="button"
-                  onClick={handleResetAutoLayout}
-                  className="px-2.5 py-1.5 bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] hover:text-white border border-[#30363d] rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer transition-all"
-                  title="چیدمان مرتب و متقارن درختی"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">چیدمان مرتب</span>
-                </button>
-
-                {/* 4. Selected Node Specific Controls (if a node is active) */}
-                {selectedNode && (
-                  <>
-                    <div className="h-4 w-px bg-[#30363d]" />
-
-                    {/* Toggle complete */}
-                    <button
-                      type="button"
-                      onClick={() => handleToggleNodeComplete(selectedNode.id)}
-                      className={`p-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                        selectedNode.completed ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' : 'bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] border-[#30363d]'
-                      }`}
-                      title={selectedNode.completed ? 'تکمیل‌شده' : 'علامت به عنوان تکمیل'}
-                    >
-                      {selectedNode.completed ? <CheckCircle2 className="w-4 h-4" /> : <Circle className="w-4 h-4" />}
-                    </button>
-
-                    {/* Rename Node */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingNodeId(selectedNode.id);
-                        setEditingNodeTitle(selectedNode.title);
-                      }}
-                      className="p-1.5 bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] hover:text-white border border-[#30363d] rounded-xl cursor-pointer transition-all"
-                      title="ویرایش نام نود"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-
-                    {/* Node Colors */}
-                    <div className="flex items-center gap-1 px-1">
-                      {COLOR_OPTIONS.slice(0, 4).map(c => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => handleSetNodeColor(selectedNode.id, c)}
-                          className={`w-3.5 h-3.5 rounded-full transition-transform cursor-pointer ${
-                            selectedNode.color === c ? 'scale-125 ring-2 ring-white' : 'hover:scale-110'
-                          }`}
-                          style={{ backgroundColor: c }}
-                        />
-                      ))}
-                    </div>
-
-                    {/* Disconnect from parent */}
-                    {selectedNode.parentId !== null && (
-                      <button
-                        type="button"
-                        onClick={() => handleDisconnectNode(selectedNode.id)}
-                        className="p-1.5 bg-[#21262d] hover:bg-[#30363d] text-[#8b949e] hover:text-amber-400 border border-[#30363d] rounded-xl cursor-pointer transition-all"
-                        title="قطع اتصال از والد"
-                      >
-                        <Unlink className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-
-                    {/* Delete Node */}
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteNode(selectedNode.id)}
-                      className="p-1.5 bg-[#21262d] hover:bg-[#30363d] text-[#8b949e] hover:text-rose-400 border border-[#30363d] rounded-xl cursor-pointer transition-all"
-                      title="حذف نود و زیرشاخه‌ها"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </>
-                )}
-
-                <div className="h-4 w-px bg-[#30363d]" />
-
-                {/* 5. Zoom In / Zoom Out Controls */}
-                <div className="flex items-center gap-1.5 bg-[#0d1117] rounded-xl p-1 border border-[#21262d]">
-                  <button
-                    type="button"
-                    onClick={() => setZoom(z => Math.min(2.0, z + 0.1))}
-                    className="p-1.5 text-[#8b949e] hover:text-[#58a6ff] cursor-pointer transition-colors"
-                    title="بزرگ‌نمایی (+)"
-                  >
-                    <ZoomIn className="w-4 h-4" />
-                  </button>
-                  <span className="text-xs font-mono text-[#58a6ff] font-bold px-1.5">
-                    {Math.round(zoom * 100)}%
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setZoom(z => Math.max(0.4, z - 0.1))}
-                    className="p-1.5 text-[#8b949e] hover:text-[#58a6ff] cursor-pointer transition-colors"
-                    title="کوچک‌نمایی (-)"
-                  >
-                    <ZoomOut className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
       )}

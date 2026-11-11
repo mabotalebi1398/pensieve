@@ -183,10 +183,18 @@ export interface MindMapNode {
   resources?: MindMapResource[];
 }
 
+export interface MindMapConnection {
+  id: string;
+  fromId: string;
+  toId: string;
+  label?: string;
+}
+
 export interface MindMap {
   id: string;
   title: string;
   nodes: MindMapNode[];
+  connections?: MindMapConnection[];
   resources?: MindMapResource[];
   createdAt: string;
   updatedAt: string;
