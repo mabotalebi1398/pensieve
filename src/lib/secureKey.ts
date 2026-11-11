@@ -16,6 +16,8 @@ declare global {
       setApiKey: (key: string) => Promise<boolean>;
       clearApiKey: () => Promise<boolean>;
       chooseBackupDir: () => Promise<string | null>;
+      getPersistentState: () => Promise<string | null>;
+      setPersistentState: (jsonStr: string) => Promise<boolean>;
     };
   }
 }
@@ -46,6 +48,25 @@ export async function chooseBackupDirNative(): Promise<string | null> {
     return await window.pensivSecure.chooseBackupDir();
   } catch {
     return null;
+  }
+}
+
+/** Native state persistence (works seamlessly across dynamic port allocations) */
+export async function getPersistentStateNative(): Promise<string | null> {
+  if (!window.pensivSecure?.getPersistentState) return null;
+  try {
+    return await window.pensivSecure.getPersistentState();
+  } catch {
+    return null;
+  }
+}
+
+export async function setPersistentStateNative(jsonStr: string): Promise<boolean> {
+  if (!window.pensivSecure?.setPersistentState) return false;
+  try {
+    return await window.pensivSecure.setPersistentState(jsonStr);
+  } catch {
+    return false;
   }
 }
 

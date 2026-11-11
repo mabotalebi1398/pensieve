@@ -41,6 +41,7 @@ import {
   sendBackupOnExit, 
   saveBackupToDirectory 
 } from './lib/directorySync';
+import { getPersistentStateNative, setPersistentStateNative } from './lib/secureKey';
 import { AppModuleId, MCPServerConfig } from './types';
 
 export default function App() {
@@ -89,10 +90,46 @@ export default function App() {
     restoreOffline();
   }, []);
 
-  // Save state on changes
+  // Save state on changes (localStorage + persistent native store for cross-port continuity)
   useEffect(() => {
     saveStateToStorage(state);
+    try {
+      const safeState = state?.settings && 'customApiKey' in (state.settings as any)
+        ? { ...state, settings: { ...state.settings, customApiKey: undefined } }
+        : state;
+      setPersistentStateNative(JSON.stringify(safeState));
+    } catch {}
   }, [state]);
+
+  // Synchronize state across ports / persistent storage on startup
+  useEffect(() => {
+    let isMounted = true;
+    async function syncAcrossPorts() {
+      const diskStateStr = await getPersistentStateNative();
+      if (diskStateStr && isMounted) {
+        try {
+          const parsed = JSON.parse(diskStateStr);
+          if (parsed && typeof parsed === 'object') {
+            const localSaved = localStorage.getItem('pensiv_app_state');
+            // If local storage is fresh/empty or persistent file is available, import it
+            if (!localSaved || localSaved.length < 50) {
+              handleImportState(parsed);
+              saveStateToStorage(parsed);
+              return;
+            }
+          }
+        } catch (e) {
+          console.warn('Error reading persistent state:', e);
+        }
+      }
+      const currentLocal = localStorage.getItem('pensiv_app_state');
+      if (currentLocal) {
+        setPersistentStateNative(currentLocal);
+      }
+    }
+    syncAcrossPorts();
+    return () => { isMounted = false; };
+  }, []);
 
   // Audio element initialization
   useEffect(() => {

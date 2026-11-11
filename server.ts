@@ -7,15 +7,35 @@ import express from "express";
 import path from "path";
 import fs from "fs";
 import os from "os";
+import net from "net";
 import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 
 dotenv.config();
 
+function isPortFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const s = net.createServer();
+    s.once("error", () => resolve(false));
+    s.once("listening", () => s.close(() => resolve(true)));
+    s.listen(port, "127.0.0.1");
+  });
+}
+
+async function findAvailablePort(startPort: number, maxPort: number = startPort + 100): Promise<number> {
+  for (let port = startPort; port <= maxPort; port++) {
+    if (await isPortFree(port)) {
+      return port;
+    }
+  }
+  return startPort;
+}
+
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const requestedPort = parseInt(process.env.PENSIV_PORT || process.env.PORT || "3000", 10);
+  const PORT = await findAvailablePort(requestedPort, requestedPort + 100);
 
   // ==========================================================================
   // SECURITY LAYER

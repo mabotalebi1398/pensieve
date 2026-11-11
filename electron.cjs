@@ -25,12 +25,13 @@ const crypto = require("crypto");
 
 process.env.NODE_ENV = "production";
 
-const PORT = 3000; // fixed: localStorage is per-origin, so changing it would hide users' saved data
-const APP_ORIGIN = `http://127.0.0.1:${PORT}`;
+let PORT = 3000;
+let APP_ORIGIN = `http://127.0.0.1:${PORT}`;
 const LOCAL_TOKEN = crypto.randomBytes(32).toString("hex");
 const EXPECTED_PROOF = crypto.createHmac("sha256", LOCAL_TOKEN).update("pensiv-ping").digest("hex");
 const KEY_FILE = path.join(app.getPath("userData"), "secure-gemini-key.bin");
 const DIRS_FILE = path.join(app.getPath("userData"), "approved-backup-dirs.json");
+const STATE_FILE = path.join(app.getPath("userData"), "pensiv-app-state.json");
 
 let mainWindow = null;
 
@@ -120,6 +121,36 @@ ipcMain.handle("pensiv:clear-api-key", (event) => {
 });
 
 // ---------------------------------------------------------------------------
+// Unified persistent state across dynamic ports
+// Ensures user data is never lost or partitioned when port changes
+// ---------------------------------------------------------------------------
+ipcMain.handle("pensiv:get-persistent-state", (event) => {
+  assertTrustedSender(event);
+  try {
+    if (fs.existsSync(STATE_FILE)) {
+      return fs.readFileSync(STATE_FILE, "utf8");
+    }
+  } catch (e) {
+    console.error("Error reading persistent state:", e);
+  }
+  return null;
+});
+
+ipcMain.handle("pensiv:set-persistent-state", (event, jsonString) => {
+  assertTrustedSender(event);
+  try {
+    if (typeof jsonString === "string") {
+      fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
+      fs.writeFileSync(STATE_FILE, jsonString, { mode: 0o600 });
+      return true;
+    }
+  } catch (e) {
+    console.error("Error writing persistent state:", e);
+  }
+  return false;
+});
+
+// ---------------------------------------------------------------------------
 // Backup folders outside the home directory (e.g. D:\ or a shared dual-boot
 // partition) must be approved by the user in the NATIVE folder dialog below.
 // Page scripts can't forge that approval; the server reads the list from
@@ -203,6 +234,13 @@ function isPortFree(port) {
   });
 }
 
+async function findFreePort(startPort = 3000, maxPort = 3100) {
+  for (let p = startPort; p <= maxPort; p++) {
+    if (await isPortFree(p)) return p;
+  }
+  return null;
+}
+
 function pingOurServer() {
   return new Promise((resolve) => {
     const req = http.get(
@@ -238,6 +276,7 @@ async function waitForOurServer(timeoutMs = 10000) {
 }
 
 function startServer() {
+  process.env.PENSIV_PORT = String(PORT);
   process.env.PENSIV_LOCAL_TOKEN = LOCAL_TOKEN;
   // Same Node runtime as Electron — no separate process. The module calls app.listen() itself.
   require(path.join(__dirname, "dist", "server.cjs"));
@@ -246,8 +285,8 @@ function startServer() {
 function failAndQuit() {
   dialog.showErrorBox(
     "Pensiv",
-    `پورت ${PORT} توسط برنامه‌ی دیگری اشغال شده است یا سرور داخلی اجرا نشد.\nآن برنامه را ببندید و Pensiv را دوباره اجرا کنید.\n\n` +
-      `Port ${PORT} is in use by another program (or the internal server failed to start).\nClose it and start Pensiv again.`
+    `هیچ پورت آزادی برای اجرای سرور داخلی یافت نشد یا سرور پاسخ نداد.\nلطفاً برنامه‌های تداخل‌دار را ببندید و Pensiv را دوباره اجرا کنید.\n\n` +
+      `No available free port found (or the internal server failed to start).\nPlease close conflicting applications and start Pensiv again.`
   );
   app.quit();
 }
@@ -282,8 +321,12 @@ function createWindow() {
 }
 
 async function start() {
+  const freePort = await findFreePort(3000, 3100);
+  if (!freePort) return failAndQuit();
+  PORT = freePort;
+  APP_ORIGIN = `http://127.0.0.1:${PORT}`;
+
   hardenSession();
-  if (!(await isPortFree(PORT))) return failAndQuit();
   loadApprovedDirs();
   startServer();
   if (!(await waitForOurServer())) return failAndQuit();
