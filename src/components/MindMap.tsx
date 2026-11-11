@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { Component, useState, useRef, useEffect, useMemo } from 'react';
 import { 
   Network, Plus, Trash2, Edit3, X, ZoomIn, ZoomOut, RotateCcw, 
   Sparkles, FolderPlus, Link2, Move, MousePointer, AlertCircle,
@@ -38,6 +38,76 @@ function extractYouTubeId(url: string): string | null {
   return (match && /^[A-Za-z0-9_-]{11}$/.test(match[2])) ? match[2] : null;
 }
 
+// Helper to ensure nodes are acyclic, single-rooted, and resilient against any circular references
+function sanitizeMindMapNodes(rawNodes: MindMapNode[]): MindMapNode[] {
+  if (!rawNodes || rawNodes.length === 0) return [];
+
+  // Deep clone to avoid in-place state mutation
+  const cleanNodes: MindMapNode[] = rawNodes.map(n => ({ ...n }));
+
+  // Find root: first node with parentId === null or index 0
+  let rootIndex = cleanNodes.findIndex(n => n.parentId === null);
+  if (rootIndex === -1) {
+    rootIndex = 0;
+    cleanNodes[0].parentId = null;
+  }
+  const rootId = cleanNodes[rootIndex].id;
+
+  const allIds = new Set(cleanNodes.map(n => n.id));
+
+  // Break cycles and ensure non-root nodes don't loop
+  cleanNodes.forEach((node, idx) => {
+    if (idx === rootIndex || node.id === rootId) {
+      node.parentId = null;
+      return;
+    }
+
+    if (!node.parentId || !allIds.has(node.parentId) || node.parentId === node.id) {
+      // Orphan or invalid parent
+      return;
+    }
+
+    // Walk up ancestry to detect any cycle
+    let curr: MindMapNode | undefined = node;
+    const path = new Set<string>([node.id]);
+    let hasCycle = false;
+
+    while (curr && curr.parentId) {
+      if (path.has(curr.parentId)) {
+        hasCycle = true;
+        break;
+      }
+      path.add(curr.parentId);
+      curr = cleanNodes.find(n => n.id === curr?.parentId);
+    }
+
+    if (hasCycle) {
+      // Break cycle by resetting parent to root
+      node.parentId = rootId;
+    }
+  });
+
+  return cleanNodes;
+}
+
+// Cycle check logic: returns true if candidateChildId is already potentialAncestorId or a descendant of it
+function isDescendantOf(nodes: MindMapNode[], candidateChildId: string, potentialAncestorId: string): boolean {
+  if (!candidateChildId || !potentialAncestorId) return false;
+  if (candidateChildId === potentialAncestorId) return true;
+
+  let curr = nodes.find(n => n.id === candidateChildId);
+  const seen = new Set<string>([candidateChildId]);
+
+  while (curr && curr.parentId) {
+    if (curr.parentId === potentialAncestorId) return true;
+    if (seen.has(curr.parentId)) return false; // Cycle detected, break out safely
+    seen.add(curr.parentId);
+    curr = nodes.find(n => n.id === curr?.parentId);
+  }
+
+  return false;
+}
+
 // Smart connector anchor calculation for Mind Map capsule lines
 function getConnectorPath(
   parent: { x?: number; y?: number; isRoot?: boolean },
@@ -49,10 +119,10 @@ function getConnectorPath(
   const cw = 75;
   const ch = 20;
 
-  const px = parent.x ?? 550;
-  const py = parent.y ?? 100;
-  const nx = node.x ?? 550;
-  const ny = node.y ?? 200;
+  const px = Number.isFinite(parent.x) ? (parent.x as number) : 550;
+  const py = Number.isFinite(parent.y) ? (parent.y as number) : 100;
+  const nx = Number.isFinite(node.x) ? (node.x as number) : 550;
+  const ny = Number.isFinite(node.y) ? (node.y as number) : 200;
 
   const dx = nx - px;
   const dy = ny - py;
@@ -117,10 +187,10 @@ function getCrossConnectionPath(
   source: { x?: number; y?: number },
   target: { x?: number; y?: number }
 ): { path: string; midX: number; midY: number } {
-  const sx = source.x ?? 550;
-  const sy = source.y ?? 250;
-  const tx = target.x ?? 550;
-  const ty = target.y ?? 250;
+  const sx = Number.isFinite(source.x) ? (source.x as number) : 550;
+  const sy = Number.isFinite(source.y) ? (source.y as number) : 250;
+  const tx = Number.isFinite(target.x) ? (target.x as number) : 550;
+  const ty = Number.isFinite(target.y) ? (target.y as number) : 250;
 
   const dx = tx - sx;
   const dy = ty - sy;
@@ -132,42 +202,48 @@ function getCrossConnectionPath(
   const arcHeight = Math.min(65, Math.max(28, dist * 0.22));
 
   // Bow arc outward
-  const cpX = midX + (dy / (dist || 1)) * arcHeight;
-  const cpY = midY - (dx / (dist || 1)) * arcHeight;
+  const safeDist = dist || 1;
+  const cpX = midX + (dy / safeDist) * arcHeight;
+  const cpY = midY - (dx / safeDist) * arcHeight;
 
-  const path = `M ${Math.round(sx)} ${Math.round(sy)} Q ${Math.round(cpX)} ${Math.round(cpY)}, ${Math.round(tx)} ${Math.round(ty)}`;
-  return { path, midX: Math.round(cpX), midY: Math.round(cpY) };
+  const safeCpX = Number.isFinite(cpX) ? Math.round(cpX) : Math.round(midX);
+  const safeCpY = Number.isFinite(cpY) ? Math.round(cpY) : Math.round(midY);
+
+  const path = `M ${Math.round(sx)} ${Math.round(sy)} Q ${safeCpX} ${safeCpY}, ${Math.round(tx)} ${Math.round(ty)}`;
+  return { path, midX: safeCpX, midY: safeCpY };
 }
 
 // Calculate balanced two-sided Mind Map layout (radial / horizontal tree)
-function calculateAutoLayout(nodes: MindMapNode[], canvasWidth = 1400, canvasHeight = 900): MindMapNode[] {
-  if (nodes.length === 0) return nodes;
+function calculateAutoLayout(rawNodes: MindMapNode[], canvasWidth = 1400, canvasHeight = 900): MindMapNode[] {
+  if (!rawNodes || rawNodes.length === 0) return [];
 
+  const nodes = sanitizeMindMapNodes(rawNodes);
   const root = nodes.find(n => n.parentId === null) || nodes[0];
   const nodeMap = new Map<string, MindMapNode>(nodes.map(n => [n.id, { ...n }]));
 
-  // Auto-link any orphan nodes to the root
+  // Auto-link any orphan nodes to the root ONLY in the layout representation
   nodes.forEach(n => {
     if (n.id !== root.id && (!n.parentId || !nodes.some(p => p.id === n.parentId))) {
-      n.parentId = root.id;
       const nodeObj = nodeMap.get(n.id);
       if (nodeObj) nodeObj.parentId = root.id;
     }
   });
 
   const childrenMap = new Map<string, string[]>();
-  nodes.forEach(n => {
-    if (n.parentId) {
+  nodeMap.forEach(n => {
+    if (n.parentId && n.id !== root.id) {
       const list = childrenMap.get(n.parentId) || [];
       list.push(n.id);
       childrenMap.set(n.parentId, list);
     }
   });
 
-  function getLeafCount(nodeId: string): number {
+  function getLeafCount(nodeId: string, visited = new Set<string>()): number {
+    if (visited.has(nodeId)) return 1;
+    visited.add(nodeId);
     const children = childrenMap.get(nodeId) || [];
     if (children.length === 0) return 1;
-    return children.reduce((acc, cid) => acc + getLeafCount(cid), 0);
+    return children.reduce((acc, cid) => acc + getLeafCount(cid, visited), 0);
   }
 
   const rootX = Math.round(canvasWidth / 2);
@@ -175,8 +251,9 @@ function calculateAutoLayout(nodes: MindMapNode[], canvasWidth = 1400, canvasHei
   const result: MindMapNode[] = [];
 
   // Position root in the center
+  const rootObj = nodeMap.get(root.id) || root;
   result.push({
-    ...root,
+    ...rootObj,
     x: rootX,
     y: rootY,
     parentId: null
@@ -190,7 +267,10 @@ function calculateAutoLayout(nodes: MindMapNode[], canvasWidth = 1400, canvasHei
   const nodeHeight = 95;
   const levelSpacing = 270;
 
-  function layoutSubtree(nodeId: string, currentX: number, topY: number, direction: 'right' | 'left') {
+  function layoutSubtree(nodeId: string, currentX: number, topY: number, direction: 'right' | 'left', visited = new Set<string>()) {
+    if (visited.has(nodeId)) return;
+    visited.add(nodeId);
+
     const node = nodeMap.get(nodeId);
     if (!node) return;
 
@@ -210,7 +290,7 @@ function calculateAutoLayout(nodes: MindMapNode[], canvasWidth = 1400, canvasHei
 
     children.forEach(cid => {
       const childLeaves = getLeafCount(cid);
-      layoutSubtree(cid, nextX, childTop, direction);
+      layoutSubtree(cid, nextX, childTop, direction, visited);
       childTop += childLeaves * nodeHeight;
     });
   }
@@ -236,9 +316,9 @@ function calculateAutoLayout(nodes: MindMapNode[], canvasWidth = 1400, canvasHei
   // Catch any remaining unpositioned nodes
   nodes.forEach(n => {
     if (!result.some(r => r.id === n.id)) {
+      const unplaced = nodeMap.get(n.id) || n;
       result.push({
-        ...n,
-        parentId: root.id,
+        ...unplaced,
         x: rootX + levelSpacing,
         y: rootY + 120
       });
@@ -248,18 +328,7 @@ function calculateAutoLayout(nodes: MindMapNode[], canvasWidth = 1400, canvasHei
   return result;
 }
 
-// Cycle check logic
-function isDescendant(nodes: MindMapNode[], candidateParentId: string, nodeId: string): boolean {
-  if (candidateParentId === nodeId) return true;
-  let curr = nodes.find(n => n.id === candidateParentId);
-  while (curr && curr.parentId) {
-    if (curr.parentId === nodeId) return true;
-    curr = nodes.find(n => n.id === curr.parentId);
-  }
-  return false;
-}
-
-export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDeleteMindMap }: MindMapProps) {
+function MindMapContent({ mindMaps = [], onAddMindMap, onUpdateMindMap, onDeleteMindMap }: MindMapProps) {
   // Navigation: 'gallery' (Screen 1 - list of all maps) or 'canvas' (Screen 2 - 80% canvas + 20% resources with bottom toolbar)
   const [viewMode, setViewMode] = useState<'gallery' | 'canvas'>('gallery');
   const [searchQuery, setSearchQuery] = useState('');
@@ -341,7 +410,12 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const activeMap = useMemo(() => {
-    return mindMaps.find(m => m.id === selectedMindMapId) || mindMaps[0] || null;
+    const rawMap = mindMaps.find(m => m.id === selectedMindMapId) || mindMaps[0] || null;
+    if (!rawMap) return null;
+    return {
+      ...rawMap,
+      nodes: sanitizeMindMapNodes(rawMap.nodes || [])
+    };
   }, [mindMaps, selectedMindMapId]);
 
   const showToast = (msg: string) => {
@@ -349,23 +423,15 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Auto-heal orphan nodes so every non-root node is visibly connected to the root node
+  // Auto-heal any circular references or orphaned cycles in persisted mind map nodes to protect React rendering
   useEffect(() => {
     if (!activeMap || activeMap.nodes.length <= 1) return;
-    const rootNode = activeMap.nodes.find(n => n.parentId === null) || activeMap.nodes[0];
-    let needsHeal = false;
-    const healedNodes = activeMap.nodes.map((n, idx) => {
-      if (idx > 0 && (!n.parentId || !activeMap.nodes.some(p => p.id === n.parentId))) {
-        needsHeal = true;
-        return { ...n, parentId: rootNode.id };
-      }
-      return n;
-    });
-
-    if (needsHeal) {
+    const cleanNodes = sanitizeMindMapNodes(activeMap.nodes);
+    const hasDiff = cleanNodes.some((n, i) => n.parentId !== activeMap.nodes[i]?.parentId);
+    if (hasDiff) {
       onUpdateMindMap({
         ...activeMap,
-        nodes: healedNodes,
+        nodes: cleanNodes,
         updatedAt: new Date().toISOString()
       });
     }
@@ -639,28 +705,57 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
   };
 
   const handleConnectNodes = (sourceId: string, targetId: string) => {
-    if (!activeMap || sourceId === targetId) return;
+    if (!activeMap || sourceId === targetId) {
+      setIsConnectMode(false);
+      setConnectSourceNodeId(null);
+      return;
+    }
 
     const sourceNode = activeMap.nodes.find(n => n.id === sourceId);
     const targetNode = activeMap.nodes.find(n => n.id === targetId);
-    if (!sourceNode || !targetNode) return;
+    if (!sourceNode || !targetNode) {
+      setIsConnectMode(false);
+      setConnectSourceNodeId(null);
+      return;
+    }
 
-    // Case 1: Target has no parent and doesn't create a loop -> Tree Parent-Child connection
-    if (!targetNode.parentId && !isDescendant(activeMap.nodes, targetId, sourceId)) {
+    const rootNode = activeMap.nodes.find(n => n.parentId === null) || activeMap.nodes[0];
+
+    // Priority 1: Target is an orphan/unlinked node and not the root -> attach target under source
+    if (
+      targetNode.parentId === null &&
+      targetNode.id !== rootNode?.id &&
+      !isDescendantOf(activeMap.nodes, sourceId, targetId)
+    ) {
       const updated = activeMap.nodes.map(n => n.id === targetId ? { ...n, parentId: sourceId } : n);
       onUpdateMindMap({
         ...activeMap,
         nodes: updated,
         updatedAt: new Date().toISOString()
       });
-      showToast('شاخه به نود متصل شد');
-    } else {
-      // Case 2: Cross-branch connection (dotted arc line labeled "اتصال")
+      showToast(`شاخه «${targetNode.title}» به «${sourceNode.title}» متصل شد`);
+    }
+    // Priority 2: Source is an orphan/unlinked node and not the root -> attach source under target
+    else if (
+      sourceNode.parentId === null &&
+      sourceNode.id !== rootNode?.id &&
+      !isDescendantOf(activeMap.nodes, targetId, sourceId)
+    ) {
+      const updated = activeMap.nodes.map(n => n.id === sourceId ? { ...n, parentId: targetId } : n);
+      onUpdateMindMap({
+        ...activeMap,
+        nodes: updated,
+        updatedAt: new Date().toISOString()
+      });
+      showToast(`شاخه «${sourceNode.title}» به «${targetNode.title}» متصل شد`);
+    }
+    // Priority 3: Cross-branch connection between nodes (dotted arc curve with "اتصال" badge)
+    else {
       const existing = (activeMap.connections || []).find(
         c => (c.fromId === sourceId && c.toId === targetId) || (c.fromId === targetId && c.toId === sourceId)
       );
       if (existing) {
-        showToast('این دو نود قبلاً با اتصال متقاطع متصل شده‌اند');
+        showToast('این دو نود قبلاً متصل شده‌اند');
       } else {
         const newConnection: MindMapConnection = {
           id: 'conn_' + Date.now(),
@@ -673,7 +768,7 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
           connections: [...(activeMap.connections || []), newConnection],
           updatedAt: new Date().toISOString()
         });
-        showToast('اتصال بین‌شاخه‌ای با موفقیت برقرار شد');
+        showToast('اتصال متقاطع بین‌شاخه‌ای برقرار شد');
       }
     }
 
@@ -762,6 +857,10 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
       if (!connectSourceNodeId) {
         setConnectSourceNodeId(node.id);
         showToast('نود مقصد را برای ایجاد اتصال انتخاب کنید');
+      } else if (connectSourceNodeId === node.id) {
+        setIsConnectMode(false);
+        setConnectSourceNodeId(null);
+        showToast('حالت اتصال لغو شد');
       } else {
         handleConnectNodes(connectSourceNodeId, node.id);
       }
@@ -1392,27 +1491,40 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                           strokeOpacity="0.85"
                           className="group-hover:stroke-[#388bfd] group-hover:stroke-width-[3] transition-all"
                         />
-                        {/* Midpoint "Connection" Pill Badge */}
-                        <foreignObject
-                          x={midX - 44}
-                          y={midY - 12}
-                          width="88"
-                          height="24"
-                          className="overflow-visible pointer-events-auto"
+                        {/* Midpoint "Connection" Pill Badge - Pure Native SVG (Resilient across Electron & Web) */}
+                        <g
+                          transform={`translate(${midX}, ${midY})`}
+                          className="cursor-pointer group pointer-events-auto"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (window.confirm('آیا مایل به حذف این اتصال هستید؟')) {
+                              handleDeleteConnection(conn.id);
+                            }
+                          }}
                         >
-                          <div
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (window.confirm('آیا مایل به حذف این اتصال هستید؟')) {
-                                handleDeleteConnection(conn.id);
-                              }
-                            }}
-                            className="w-full h-full rounded-full bg-[#161b22] border border-[#30363d] group-hover:border-[#388bfd] text-[#c9d1d9] group-hover:text-white px-2 flex items-center justify-center text-[10px] font-bold shadow-md select-none transition-all hover:scale-105"
-                            title="اتصال بین‌شاخه‌ای (کلیک برای حذف)"
+                          <rect
+                            x="-28"
+                            y="-11"
+                            width="56"
+                            height="22"
+                            rx="11"
+                            fill="#161b22"
+                            stroke="#30363d"
+                            strokeWidth="1.5"
+                            className="hover:stroke-[#388bfd] hover:fill-[#21262d] transition-all"
+                          />
+                          <text
+                            x="0"
+                            y="4"
+                            textAnchor="middle"
+                            fill="#c9d1d9"
+                            fontSize="10"
+                            fontWeight="bold"
+                            className="pointer-events-none select-none"
                           >
-                            <span>{conn.label || 'اتصال'}</span>
-                          </div>
-                        </foreignObject>
+                            {conn.label || 'اتصال'}
+                          </text>
+                        </g>
                       </g>
                     );
                   })}
@@ -1458,7 +1570,13 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                         onClick={(e) => {
                           e.stopPropagation();
                           if (isConnectMode && connectSourceNodeId) {
-                            handleConnectNodes(connectSourceNodeId, node.id);
+                            if (connectSourceNodeId === node.id) {
+                              setIsConnectMode(false);
+                              setConnectSourceNodeId(null);
+                              showToast('حالت اتصال لغو شد');
+                            } else {
+                              handleConnectNodes(connectSourceNodeId, node.id);
+                            }
                           } else {
                             setIsConnectMode(true);
                             setConnectSourceNodeId(node.id);
@@ -1479,7 +1597,13 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
                         onClick={(e) => {
                           e.stopPropagation();
                           if (isConnectMode && connectSourceNodeId) {
-                            handleConnectNodes(connectSourceNodeId, node.id);
+                            if (connectSourceNodeId === node.id) {
+                              setIsConnectMode(false);
+                              setConnectSourceNodeId(null);
+                              showToast('حالت اتصال لغو شد');
+                            } else {
+                              handleConnectNodes(connectSourceNodeId, node.id);
+                            }
                           } else {
                             setIsConnectMode(true);
                             setConnectSourceNodeId(node.id);
@@ -2597,5 +2721,73 @@ export default function MindMapComponent({ mindMaps = [], onAddMindMap, onUpdate
         </div>
       )}
     </div>
+  );
+}
+
+// React Error Boundary for MindMap canvas to prevent blank/black screens on any unexpected renderer error
+interface MindMapErrorBoundaryProps {
+  children: React.ReactNode;
+}
+
+interface MindMapErrorBoundaryState {
+  hasError: boolean;
+  error: Error | null;
+}
+
+class MindMapErrorBoundary extends Component<MindMapErrorBoundaryProps, MindMapErrorBoundaryState> {
+  public state: MindMapErrorBoundaryState = { hasError: false, error: null };
+  public props: MindMapErrorBoundaryProps;
+
+  constructor(props: MindMapErrorBoundaryProps) {
+    super(props);
+    this.props = props;
+  }
+
+  static getDerivedStateFromError(error: Error): MindMapErrorBoundaryState {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: any) {
+    console.error('MindMap Canvas Error Caught:', error, errorInfo);
+  }
+
+  handleReload = () => {
+    (this as any).setState({ hasError: false, error: null });
+  };
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="w-full min-h-[500px] flex items-center justify-center p-6 bg-[#0a0c10] border border-[#21262d] rounded-2xl text-center select-none shadow-2xl">
+          <div className="max-w-md p-6 bg-[#161b22] border border-[#30363d] rounded-2xl shadow-2xl space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+            <h3 className="text-base font-black text-[#f0f3f6]">خطا در رندر بوم نقشه ذهنی</h3>
+            <p className="text-xs text-[#8b949e] leading-relaxed">
+              اتصال نودها به صورت خودکار اصلاح شد. جهت مشاهده مجدد بوم دکمه زیر را بزنید.
+            </p>
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={this.handleReload}
+                className="px-4 py-2 bg-[#1f6feb] hover:bg-[#388bfd] text-white text-xs font-bold rounded-xl shadow cursor-pointer transition-all"
+              >
+                بارگذاری مجدد بوم
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export default function MindMapComponent(props: MindMapProps) {
+  return (
+    <MindMapErrorBoundary>
+      <MindMapContent {...props} />
+    </MindMapErrorBoundary>
   );
 }
