@@ -1,0 +1,107 @@
+{
+  "name": "pensiv",
+  "productName": "Pensiv",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Pensiv - personal productivity and journaling app",
+  "author": {
+    "name": "Pensiv",
+    "email": "support@pensiv.app"
+  },
+  "homepage": "https://pensiv.app",
+  "type": "module",
+  "main": "electron.cjs",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "bin": {
+    "pensiv-mcp": "./scripts/pensiv-mcp.cjs"
+  },
+  "scripts": {
+    "dev": "tsx server.ts",
+    "mcp": "node ./scripts/pensiv-mcp.cjs",
+    "mcp:universal": "node ./scripts/pensiv-mcp.cjs --agent=universal",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "start": "node dist/server.cjs",
+    "preview": "vite preview",
+    "clean": "rm -rf dist server.js",
+    "lint": "tsc --noEmit",
+    "electron": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --win --publish never",
+    "dist:linux": "npm run build && electron-builder --linux --publish never",
+    "dist:all": "npm run build && electron-builder --win --linux --publish never"
+  },
+  "build": {
+    "appId": "com.pensiv.app",
+    "productName": "Pensiv",
+    "files": [
+      "electron.cjs",
+      "preload.cjs",
+      "dist/**/*",
+      "build-resources/icon.png",
+      "package.json",
+      "!**/*.map"
+    ],
+    "directories": {
+      "output": "dist-installer"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build-resources/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build-resources/icons",
+      "category": "Utility",
+      "executableName": "pensiv",
+      "desktop": {
+        "Name": "Pensiv",
+        "Icon": "pensiv",
+        "StartupWMClass": "pensiv"
+      }
+    },
+    "deb": {
+      "afterInstall": "build-resources/linux/after-install.tpl",
+      "afterRemove": "build-resources/linux/after-remove.tpl"
+    }
+  },
+  "dependencies": {
+    "@google/genai": "^2.4.0",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "vite": "^6.2.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.14",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@vitejs/plugin-react": "^5.0.4",
+    "autoprefixer": "^10.4.21",
+    "dompurify": "^3.4.17",
+    "electron": "^43.3.0",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.25.0",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "recharts": "^3.9.2",
+    "tailwindcss": "^4.1.14",
+    "tsx": "^4.21.0",
+    "typescript": "~5.8.2",
+    "vazirmatn": "^33.0.3",
+    "vite": "^6.2.3"
+  },
+  "optionalDependencies": {
+    "@rollup/rollup-linux-x64-gnu": "^4.68.2"
+  }
+}

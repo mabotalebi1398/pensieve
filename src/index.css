@@ -1,0 +1,383 @@
+@import "vazirmatn/Vazirmatn-font-face.css";
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Vazirmatn", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Vazirmatn", ui-monospace, SFMono-Regular, monospace;
+}
+
+*,
+*::before,
+*::after,
+html,
+body,
+input,
+textarea,
+button,
+select {
+  font-family: var(--font-sans) !important;
+}
+
+/* ==========================================================================
+   PENSIV MODERN DARK DESIGN SYSTEM
+   Base Background: #0a0c10 / #0d1117
+   Surfaces / Cards: #12151c / #161b22
+   Borders / Dividers: #21262d / #30363d
+   Headings: #f0f3f6
+   Muted Text: #8b949e
+   Accent Blue: #1f6feb / #388bfd / #58a6ff
+   Success: #238636 / #3fb950
+   Danger: #da3633 / #f85149
+   ========================================================================== */
+
+html,
+html.dark {
+  color-scheme: dark;
+  font-size: 15.5px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body,
+html.dark body {
+  background-color: #0a0c10 !important;
+  color: #c9d1d9 !important;
+  margin: 0;
+  padding: 0;
+  line-height: 1.6;
+}
+
+/* Surface & Card Standards */
+.glass-card {
+  background: #12151c !important;
+  border: 1px solid #21262d !important;
+  border-radius: 1rem;
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5) !important;
+  color: #c9d1d9 !important;
+}
+
+.glass-card .bg-white\/80,
+.glass-card .bg-white\/70,
+.glass-card .bg-white\/60,
+.glass-card .bg-white\/50,
+.glass-card .bg-white\/40,
+.glass-card .bg-stone-900\/80,
+.glass-card .bg-stone-800,
+.glass-card .bg-stone-900 {
+  background: #161b22 !important;
+  border: 1px solid #30363d !important;
+}
+
+/* Buttons */
+.glass-btn {
+  background: #21262d !important;
+  border: 1px solid #30363d !important;
+  color: #c9d1d9 !important;
+  border-radius: 0.75rem;
+  padding: 0.55rem 0.95rem;
+  font-size: 0.85rem;
+  transition: all 0.15s ease-in-out;
+}
+
+.glass-btn:hover {
+  background: #30363d !important;
+  color: #f0f3f6 !important;
+  border-color: #484f58 !important;
+}
+
+.glass-btn-primary {
+  background: #1f6feb !important;
+  border: 1px solid #388bfd !important;
+  color: #ffffff !important;
+  border-radius: 0.75rem;
+  padding: 0.55rem 1rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: all 0.15s ease-in-out;
+  box-shadow: 0 2px 8px rgba(31, 111, 235, 0.3) !important;
+}
+
+.glass-btn-primary:hover {
+  background: #388bfd !important;
+  border-color: #58a6ff !important;
+  color: #ffffff !important;
+}
+
+/* Inputs & Form Elements */
+input, select, textarea, .glass-input {
+  background: #0d1117 !important;
+  border: 1px solid #30363d !important;
+  color: #c9d1d9 !important;
+  border-radius: 0.75rem;
+  outline: none !important;
+}
+
+input::placeholder, textarea::placeholder {
+  color: #484f58 !important;
+}
+
+input:focus, select:focus, textarea:focus, .glass-input:focus {
+  background: #0d1117 !important;
+  border-color: #58a6ff !important;
+  box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.2) !important;
+}
+
+/* Typography Standards */
+h1, h2, h3, h4, h5, h6 {
+  color: #f0f3f6 !important;
+}
+
+.text-white, .text-stone-100, .text-slate-100 {
+  color: #f0f3f6 !important;
+}
+
+.text-stone-200, .text-stone-300, .text-slate-200, .text-slate-300 {
+  color: #c9d1d9 !important;
+}
+
+.text-stone-400, .text-slate-400, .text-stone-500, .text-slate-500 {
+  color: #8b949e !important;
+}
+
+.text-stone-600, .text-stone-700, .text-slate-600 {
+  color: #484f58 !important;
+}
+
+.text-stone-850 {
+  color: #f0f3f6 !important;
+}
+
+/* Modal Windows & Popups */
+.modal-backdrop-blur,
+div[class*="fixed"][class*="inset-0"] {
+  background-color: rgba(5, 7, 10, 0.75) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+}
+
+.modal-card,
+.dark .modal-card,
+div[class*="fixed"] > div.glass-card,
+div[class*="fixed"] > div.modal-card,
+div[class*="fixed"] > div[class*="bg-white"],
+div[class*="fixed"] > div[class*="bg-stone"] {
+  background-color: #161b22 !important;
+  color: #c9d1d9 !important;
+  border: 1px solid #30363d !important;
+  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.8) !important;
+  border-radius: 1rem;
+}
+
+.modal-card h1,
+.modal-card h2,
+.modal-card h3,
+.modal-card h4 {
+  color: #f0f3f6 !important;
+}
+
+.modal-card .border-b,
+.modal-card .border-t,
+.modal-card .border-stone-200,
+.modal-card .border-stone-700,
+.modal-card .border-stone-800,
+.modal-card .border-white\/10,
+.modal-card .border-white\/15 {
+  border-color: #21262d !important;
+}
+
+/* Scrollbars */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #30363d;
+  border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #484f58;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #21262d;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #30363d;
+}
+
+/* Tables in Docs / Notes */
+table.pensiv-doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  border: 1px solid #30363d;
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+table.pensiv-doc-table th {
+  background: #161b22;
+  color: #f0f3f6;
+  font-weight: 600;
+  text-align: right;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #30363d;
+  font-size: 0.8rem;
+}
+
+table.pensiv-doc-table td {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #21262d;
+  color: #c9d1d9;
+  font-size: 0.8rem;
+}
+
+table.pensiv-doc-table tr:nth-child(even) {
+  background: #0d1117;
+}
+
+table.pensiv-doc-table tr:hover {
+  background: #161b22;
+}
+
+/* ==========================================================================
+   DOCS & RICH TEXT EDITOR (WYSIWYG) STYLES
+   Restores lists, bullets, numbers, headings and callouts inside editor & preview
+   ========================================================================== */
+
+.pensiv-doc-editor,
+#docs-manager-view [contenteditable],
+.doc-content-body {
+  direction: rtl;
+  text-align: right;
+  line-height: 1.85;
+}
+
+/* Unordered Lists (موردی / دایره‌ای) */
+.pensiv-doc-editor ul,
+#docs-manager-view [contenteditable] ul,
+.doc-content-body ul {
+  list-style-type: disc !important;
+  list-style-position: outside !important;
+  margin: 0.75rem 0 !important;
+  padding-right: 2.25rem !important;
+  padding-left: 0 !important;
+}
+
+.pensiv-doc-editor ul ul,
+#docs-manager-view [contenteditable] ul ul,
+.doc-content-body ul ul {
+  list-style-type: circle !important;
+  margin: 0.35rem 0 !important;
+  padding-right: 1.75rem !important;
+}
+
+.pensiv-doc-editor ul ul ul,
+#docs-manager-view [contenteditable] ul ul ul,
+.doc-content-body ul ul ul {
+  list-style-type: square !important;
+}
+
+/* Ordered Lists (شماره‌دار / عددی) */
+.pensiv-doc-editor ol,
+#docs-manager-view [contenteditable] ol,
+.doc-content-body ol {
+  list-style-type: decimal !important;
+  list-style-position: outside !important;
+  margin: 0.75rem 0 !important;
+  padding-right: 2.25rem !important;
+  padding-left: 0 !important;
+}
+
+.pensiv-doc-editor ol ol,
+#docs-manager-view [contenteditable] ol ol,
+.doc-content-body ol ol {
+  list-style-type: lower-alpha !important;
+  margin: 0.35rem 0 !important;
+  padding-right: 1.75rem !important;
+}
+
+/* List Items */
+.pensiv-doc-editor li,
+#docs-manager-view [contenteditable] li,
+.doc-content-body li {
+  display: list-item !important;
+  margin: 0.4rem 0 !important;
+  line-height: 1.8 !important;
+  color: #c9d1d9 !important;
+}
+
+.pensiv-doc-editor li::marker,
+#docs-manager-view [contenteditable] li::marker,
+.doc-content-body li::marker {
+  color: #58a6ff !important;
+  font-weight: bold !important;
+  font-size: 1.05em !important;
+}
+
+/* Headings & Blocks inside Editor */
+.pensiv-doc-editor h1,
+#docs-manager-view [contenteditable] h1,
+.doc-content-body h1 {
+  font-size: 1.6rem !important;
+  font-weight: 850 !important;
+  color: #f0f3f6 !important;
+  margin: 1.25rem 0 0.6rem 0 !important;
+  border-bottom: 1px solid #21262d !important;
+  padding-bottom: 0.5rem !important;
+}
+
+.pensiv-doc-editor h2,
+#docs-manager-view [contenteditable] h2,
+.doc-content-body h2 {
+  font-size: 1.3rem !important;
+  font-weight: 800 !important;
+  color: #f0f3f6 !important;
+  margin: 1rem 0 0.5rem 0 !important;
+}
+
+.pensiv-doc-editor h3,
+#docs-manager-view [contenteditable] h3,
+.doc-content-body h3 {
+  font-size: 1.1rem !important;
+  font-weight: 700 !important;
+  color: #f0f3f6 !important;
+  margin: 0.85rem 0 0.4rem 0 !important;
+}
+
+.pensiv-doc-editor p,
+#docs-manager-view [contenteditable] p,
+.doc-content-body p {
+  margin: 0.45rem 0 !important;
+  line-height: 1.85 !important;
+}
+
+.pensiv-doc-editor blockquote,
+#docs-manager-view [contenteditable] blockquote,
+.doc-content-body blockquote {
+  border-right: 4px solid #1f6feb !important;
+  padding: 0.65rem 1.1rem !important;
+  margin: 0.85rem 0 !important;
+  background: #161b22 !important;
+  border-radius: 0.5rem !important;
+  color: #c9d1d9 !important;
+}
+
+.pensiv-doc-editor hr,
+#docs-manager-view [contenteditable] hr,
+.doc-content-body hr {
+  border: 0 !important;
+  border-top: 1px solid #30363d !important;
+  margin: 1.25rem 0 !important;
+}

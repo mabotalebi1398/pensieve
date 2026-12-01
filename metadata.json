@@ -1,0 +1,6 @@
+{
+  "name": "Pensiv",
+  "description": "Pensiv (ذهن دوم): مدیریت عادات روزانه، بازخورد ژورنال، تایمر تمرکز، پلنر و دستیار هوشمند هوش مصنوعی",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
