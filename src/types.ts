@@ -84,7 +84,6 @@ export type AppModuleId =
   | 'focus'
   | 'books'
   | 'goals'
-  | 'mindmaps'
   | 'notes'
   | 'docs'
   | 'finance'
@@ -154,50 +153,6 @@ export interface Goal {
   milestones: GoalMilestone[];
   color?: string;
   tags?: GoalResourceTag[];
-}
-
-export type MindMapResourceType = 'voice' | 'audio' | 'youtube' | 'video' | 'document' | 'note' | 'link';
-
-export interface MindMapResource {
-  id: string;
-  type: MindMapResourceType;
-  title: string;
-  url?: string;         // YouTube URL, Web link, Audio URL
-  content?: string;     // Document / Pamphlet / Markdown text / Note
-  duration?: number;    // Duration in seconds for voice / audio
-  fileType?: string;    // mp3, webm, pdf, doc, etc.
-  author?: string;      // Author / Source
-  targetNodeId?: string; // 'all_nodes' | 'map' | specific node id
-  createdAt: string;
-}
-
-export interface MindMapNode {
-  id: string;
-  title: string;
-  parentId: string | null;
-  color?: string;
-  notes?: string;
-  x?: number;
-  y?: number;
-  completed?: boolean;
-  resources?: MindMapResource[];
-}
-
-export interface MindMapConnection {
-  id: string;
-  fromId: string;
-  toId: string;
-  label?: string;
-}
-
-export interface MindMap {
-  id: string;
-  title: string;
-  nodes: MindMapNode[];
-  connections?: MindMapConnection[];
-  resources?: MindMapResource[];
-  createdAt: string;
-  updatedAt: string;
 }
 
 export type FinanceTransactionType = 'expense' | 'income' | 'capital';
@@ -344,7 +299,7 @@ export interface DashboardWidgetConfig {
   id: string; // 'clock' | 'player' | 'finance' | 'weekly_planner' | 'habits_chart' | 'crm_summary' | 'tasks_summary' | 'goals_summary'
   title: string;
   visible: boolean;
-  size: '1x' | '2x' | 'full'; // grid span width
+  size: '1x' | 'half' | '2x' | 'full'; // grid span width (1x = 4 cols, half = 6 cols, 2x = 8 cols, full = 12 cols)
 }
 
 export interface AppState {
@@ -355,7 +310,6 @@ export interface AppState {
   focusSessions: FocusSession[];
   books?: Book[];
   goals?: Goal[];
-  mindMaps?: MindMap[];
   notes?: Note[];
   financeTransactions?: FinanceTransaction[];
   assets?: AssetItem[];

@@ -8,7 +8,7 @@ import {
   Play, Pause, SkipForward, SkipBack, Plus, Trash2, Music, 
   Headphones, Sparkles, Link2, Image, Upload,
   Wifi, HardDrive, Check, AlertCircle, FileAudio, FolderUp,
-  Download, Database, RefreshCw, Folder, Save
+  Download, Database, RefreshCw, Folder, Save, Search, X
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Track } from '../types';
@@ -17,6 +17,7 @@ import {
   removeAudioFromOfflineStorage, 
   getOfflineStorageStats 
 } from '../utils/audioStorage';
+import { apiFetch, chooseMusicDirNative } from '../lib/secureKey';
 
 interface PlayerManagerProps {
   tracks: Track[];
@@ -26,7 +27,8 @@ interface PlayerManagerProps {
   onTogglePlay: () => void;
   onNextTrack: () => void;
   onPrevTrack: () => void;
-  onAddTrack: (title: string, artist: string, url: string, coverUrl: string, isOffline?: boolean) => void;
+  onAddTrack: (title: string, artist: string, url: string, coverUrl: string, isOffline?: boolean, customId?: string) => void;
+  onAddBatchTracks?: (tracks: Track[]) => void;
   onDeleteTrack: (trackId: string) => void;
 }
 
@@ -116,7 +118,6 @@ function generateCanvasCover(fileName: string): string {
   canvas.height = 300;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    // Beautiful gradient cover
     const grad = ctx.createLinearGradient(0, 0, 300, 300);
     grad.addColorStop(0, '#6366f1');
     grad.addColorStop(0.5, '#8b5cf6');
@@ -124,7 +125,6 @@ function generateCanvasCover(fileName: string): string {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 300, 300);
 
-    // Decorative vinyl rings
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -134,7 +134,6 @@ function generateCanvasCover(fileName: string): string {
     ctx.arc(150, 150, 70, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Center title initials
     const cleanName = fileName.replace(/\.[^/.]+$/, '').trim();
     const initials = cleanName.slice(0, 2).toUpperCase() || '♫';
     ctx.fillStyle = '#ffffff';
@@ -155,66 +154,117 @@ export default function PlayerManager({
   onNextTrack,
   onPrevTrack,
   onAddTrack,
+  onAddBatchTracks,
   onDeleteTrack
 }: PlayerManagerProps) {
+  // Main dual-section state: 'offline' vs 'online'
+  const [activeTab, setActiveTab] = useState<'offline' | 'online'>('offline');
   const [showAddForm, setShowAddForm] = useState(false);
-  const [addMode, setAddMode] = useState<'online' | 'offline'>('offline');
-  const [filterMode, setFilterMode] = useState<'all' | 'online' | 'offline'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
 
-  // Form states
-  const [title, setTitle] = useState('');
-  const [artist, setArtist] = useState('');
-  const [url, setUrl] = useState('');
-  const [coverUrl, setCoverUrl] = useState('');
-  const [confirmDeleteTrackId, setConfirmDeleteTrackId] = useState<string | null>(null);
+  // Online Form states
+  const [onlineTitle, setOnlineTitle] = useState('');
+  const [onlineArtist, setOnlineArtist] = useState('');
+  const [onlineUrl, setOnlineUrl] = useState('');
+  const [onlineCoverUrl, setOnlineCoverUrl] = useState('');
 
-  // Offline Uploading states
-  const [isProcessingFile, setIsProcessingFile] = useState(false);
-  const [batchImportProgress, setBatchImportProgress] = useState<{ current: number; total: number; folderName?: string } | null>(null);
-  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  // Offline Form states
+  const [offlineTitle, setOfflineTitle] = useState('');
+  const [offlineArtist, setOfflineArtist] = useState('');
   const [uploadedCoverPreview, setUploadedCoverPreview] = useState<string | null>(null);
   const [offlineAudioUrl, setOfflineAudioUrl] = useState<string | null>(null);
   const [offlineFileName, setOfflineFileName] = useState<string | null>(null);
   const [selectedRawFile, setSelectedRawFile] = useState<File | null>(null);
-  const [storageStats, setStorageStats] = useState<{ totalTracks: number; totalBytes: number; formattedSize: string }>({
-    totalTracks: 0,
-    totalBytes: 0,
-    formattedSize: '0 B'
-  });
-  
+
+  // Status & processing states
+  const [isProcessingFile, setIsProcessingFile] = useState(false);
+  const [batchImportProgress, setBatchImportProgress] = useState<{ current: number; total: number; folderName?: string } | null>(null);
+  const [noticeMessage, setNoticeMessage] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [confirmDeleteTrackId, setConfirmDeleteTrackId] = useState<string | null>(null);
+  const [isScanningDir, setIsScanningDir] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const multiFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const showNotice = (msg: string) => {
-    setNoticeMessage(msg);
-    setTimeout(() => setNoticeMessage(null), 4500);
+  const showNotice = (text: string, isError = false) => {
+    setNoticeMessage({ text, isError });
+    setTimeout(() => setNoticeMessage(null), 5000);
   };
 
-  // Refresh storage stats on mount and track changes
-  const refreshStats = async () => {
-    try {
-      const stats = await getOfflineStorageStats();
-      setStorageStats(stats);
-    } catch (err) {
-      console.warn('Failed to load storage stats:', err);
-    }
-  };
+  // Filter tracks according to active tab and search query
+  const offlineTracks = tracks.filter(t => !!t.isOffline);
+  const onlineTracks = tracks.filter(t => !t.isOffline);
 
-  useEffect(() => {
-    refreshStats();
-  }, [tracks]);
+  const currentTabTracks = activeTab === 'offline' ? offlineTracks : onlineTracks;
+  const filteredTracks = currentTabTracks.filter(t => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q);
+  });
 
+  // Handle Online Track Submit
   const handleOnlineSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !artist.trim() || !url.trim()) return;
-    
-    const finalCover = coverUrl.trim() || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=300&auto=format&fit=crop&q=60';
-    
-    onAddTrack(title.trim(), artist.trim(), url.trim(), finalCover, false);
-    resetForm();
+    if (!onlineTitle.trim() || !onlineArtist.trim() || !onlineUrl.trim()) return;
+
+    const finalCover = onlineCoverUrl.trim() || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=300&auto=format&fit=crop&q=60';
+    const trackId = 't_on_' + Date.now();
+
+    onAddTrack(onlineTitle.trim(), onlineArtist.trim(), onlineUrl.trim(), finalCover, false, trackId);
+    setOnlineTitle('');
+    setOnlineArtist('');
+    setOnlineUrl('');
+    setOnlineCoverUrl('');
+    setShowAddForm(false);
+    showNotice('موزیک آنلاین با موفقیت به لیست افزوده شد.');
   };
 
+  // Helper to convert File to Base64
+  const fileToBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = reader.result as string;
+        const base64 = res.split(',')[1] || '';
+        resolve(base64);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  };
+
+  // Save single file either to server endpoint or IndexedDB
+  const persistAudioFile = async (file: File, id: string): Promise<string> => {
+    // 1. If file has a native OS path (e.g. in Electron), use permanent server stream URL
+    if ((file as any).path) {
+      return `/api/audio/stream?path=${encodeURIComponent((file as any).path)}`;
+    }
+
+    // 2. Try saving to server via /api/audio/upload (up to 45MB)
+    if (file.size < 45 * 1024 * 1024) {
+      try {
+        const base64Data = await fileToBase64(file);
+        const res = await apiFetch('/api/audio/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: file.name, base64Data })
+        });
+        const data = await res.json();
+        if (data.ok && data.track?.url) {
+          return data.track.url;
+        }
+      } catch (err) {
+        console.warn('Server upload fallback to IndexedDB:', err);
+      }
+    }
+
+    // 3. Fallback to IndexedDB (maintaining exact same ID)
+    const blobUrl = await saveAudioToOfflineStorage(id, file, file.name);
+    return blobUrl || URL.createObjectURL(file);
+  };
+
+  // Handle Single Offline File Select
   const handleOfflineFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -222,23 +272,20 @@ export default function PlayerManager({
     setIsProcessingFile(true);
     setSelectedRawFile(file);
     try {
-      // Create ObjectURL for audio playback preview
       const audioObjectUrl = URL.createObjectURL(file);
       setOfflineAudioUrl(audioObjectUrl);
       setOfflineFileName(file.name);
 
-      // Auto set Title & Artist from filename
       const cleanName = file.name.replace(/\.[^/.]+$/, '');
       const parts = cleanName.split('-');
       if (parts.length >= 2) {
-        setArtist(parts[0].trim());
-        setTitle(parts.slice(1).join('-').trim());
+        setOfflineArtist(parts[0].trim());
+        setOfflineTitle(parts.slice(1).join('-').trim());
       } else {
-        setTitle(cleanName);
-        setArtist('آفلاین (فایل محلی)');
+        setOfflineTitle(cleanName);
+        setOfflineArtist('آفلاین (فایل محلی)');
       }
 
-      // Extract ID3 Album Artwork
       const { coverUrl: extractedCover } = await extractAudioCover(file);
       setUploadedCoverPreview(extractedCover);
     } catch (err) {
@@ -248,25 +295,49 @@ export default function PlayerManager({
     }
   };
 
-  // Process multiple audio files (from folder or multi-file selection)
+  // Save Single Offline File
+  const handleOfflineSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedRawFile || !offlineTitle.trim()) return;
+
+    setIsProcessingFile(true);
+    const newTrackId = 't_off_' + Date.now();
+    try {
+      const finalCover = uploadedCoverPreview || generateCanvasCover(offlineTitle);
+      const finalArtist = offlineArtist.trim() || 'فایل محلی';
+      const permanentUrl = await persistAudioFile(selectedRawFile, newTrackId);
+
+      onAddTrack(offlineTitle.trim(), finalArtist, permanentUrl, finalCover, true, newTrackId);
+      showNotice('قطعه آفلاین با موفقیت به آرشیو افزوده شد.');
+      resetOfflineForm();
+    } catch (err: any) {
+      console.error('Error saving offline file:', err);
+      showNotice('خطا در ذخیره‌سازی فایل صوتی.', true);
+    } finally {
+      setIsProcessingFile(false);
+    }
+  };
+
+  // Batch process audio files from folder or multi-file selection
   const processBatchAudioFiles = async (files: File[], sourceName?: string) => {
     const audioFiles = files.filter(f => 
       f.type.startsWith('audio/') || 
-      /\.(mp3|wav|ogg|m4a|aac|flac|opus|wma)$/i.test(f.name)
+      /\.(mp3|wav|ogg|m4a|aac|flac|opus|wma|webm)$/i.test(f.name)
     );
 
     if (audioFiles.length === 0) {
-      showNotice('هیچ فایل صوتی در پوشه یا موارد انتخابی یافت نشد.');
+      showNotice('هیچ فایل صوتی معتبری در پوشه انتخابی یافت نشد.', true);
       return;
     }
 
     setBatchImportProgress({ current: 0, total: audioFiles.length, folderName: sourceName });
 
-    let addedCount = 0;
+    const newTracks: Track[] = [];
+
     for (let i = 0; i < audioFiles.length; i++) {
       const file = audioFiles[i];
       setBatchImportProgress({ current: i + 1, total: audioFiles.length, folderName: sourceName });
-      
+
       try {
         const cleanName = file.name.replace(/\.[^/.]+$/, '');
         const parts = cleanName.split('-');
@@ -277,36 +348,135 @@ export default function PlayerManager({
           songTitle = parts.slice(1).join('-').trim();
         }
 
+        const trackId = 't_off_' + Date.now() + '_' + i;
         const { coverUrl: extractedCover } = await extractAudioCover(file);
         const finalCover = extractedCover || generateCanvasCover(songTitle);
-        const trackId = 't_off_' + Date.now() + '_' + i;
+        const permanentUrl = await persistAudioFile(file, trackId);
 
-        const persistedBlobUrl = await saveAudioToOfflineStorage(trackId, file, file.name);
-        onAddTrack(songTitle, songArtist, persistedBlobUrl || URL.createObjectURL(file), finalCover, true);
-        addedCount++;
+        newTracks.push({
+          id: trackId,
+          title: songTitle,
+          artist: songArtist,
+          url: permanentUrl,
+          coverUrl: finalCover,
+          isOffline: true
+        });
       } catch (err) {
         console.error('Error importing audio file:', file.name, err);
       }
     }
 
+    if (newTracks.length > 0) {
+      if (onAddBatchTracks) {
+        onAddBatchTracks(newTracks);
+      } else {
+        newTracks.forEach(t => onAddTrack(t.title, t.artist, t.url, t.coverUrl, true, t.id));
+      }
+      showNotice(`${newTracks.length} قطعه موسیقی با موفقیت به آرشیو آفلاین افزوده شد.`);
+    }
+
     setBatchImportProgress(null);
-    refreshStats();
-    showNotice(`${addedCount} قطعه موسیقی با موفقیت از پوشه به آرشیو آفلاین افزوده شد.`);
     setShowAddForm(false);
   };
 
-  const handleFolderSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Open music folder scanner (Native dialog -> Server scan -> showDirectoryPicker -> input)
+  const handleOpenFolderPicker = async () => {
+    setIsScanningDir(true);
+    try {
+      // 1. If running in desktop app (Electron), use native OS folder dialog
+      const nativeDir = await chooseMusicDirNative();
+      if (nativeDir) {
+        const res = await apiFetch(`/api/audio/scan-directory?dir=${encodeURIComponent(nativeDir)}`);
+        const data = await res.json();
+        if (data.ok && Array.isArray(data.tracks) && data.tracks.length > 0) {
+          if (onAddBatchTracks) {
+            onAddBatchTracks(data.tracks);
+          } else {
+            data.tracks.forEach((t: Track) => onAddTrack(t.title, t.artist, t.url, t.coverUrl, true, t.id));
+          }
+          showNotice(`${data.tracks.length} آهنگ از پوشه «${data.directory}» اضافه شد.`);
+          return;
+        } else {
+          showNotice(`هیچ فایل صوتی در پوشه «${nativeDir}» یافت نشد.`, true);
+          return;
+        }
+      }
+
+      // 2. Try browser showDirectoryPicker API
+      if (typeof window !== 'undefined' && 'showDirectoryPicker' in window) {
+        try {
+          const dirHandle = await (window as any).showDirectoryPicker();
+          const files: File[] = [];
+
+          async function readDir(handle: any) {
+            for await (const entry of handle.values()) {
+              if (entry.kind === 'file') {
+                try {
+                  const file = await entry.getFile();
+                  if (file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac|opus|wma|webm)$/i.test(file.name)) {
+                    files.push(file);
+                  }
+                } catch (e) {
+                  console.warn('Error reading file from dir:', e);
+                }
+              } else if (entry.kind === 'directory') {
+                try {
+                  await readDir(entry);
+                } catch (e) {
+                  console.warn('Error reading subfolder:', e);
+                }
+              }
+            }
+          }
+
+          await readDir(dirHandle);
+
+          if (files.length > 0) {
+            await processBatchAudioFiles(files, dirHandle.name);
+            return;
+          } else {
+            showNotice(`هیچ فایل صوتی در پوشه "${dirHandle.name}" یافت نشد.`, true);
+            return;
+          }
+        } catch (err: any) {
+          if (err.name === 'AbortError') return;
+        }
+      }
+
+      // 3. Fallback: Scan default Linux/OS Music directory through server
+      const res = await apiFetch('/api/audio/scan-directory');
+      const data = await res.json();
+      if (data.ok && Array.isArray(data.tracks) && data.tracks.length > 0) {
+        if (onAddBatchTracks) {
+          onAddBatchTracks(data.tracks);
+        } else {
+          data.tracks.forEach((t: Track) => onAddTrack(t.title, t.artist, t.url, t.coverUrl, true, t.id));
+        }
+        showNotice(`${data.tracks.length} قطعه موسیقی از پوشه پیش‌فرض Music سیستم افزوده شد.`);
+        return;
+      }
+
+      // 4. Last fallback: Hidden file input with directory picker
+      folderInputRef.current?.click();
+    } catch (err: any) {
+      console.warn('Error scanning directory:', err);
+      folderInputRef.current?.click();
+    } finally {
+      setIsScanningDir(false);
+    }
+  };
+
+  const handleFolderInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
     const fileArray = Array.from(files) as File[];
-    // Find folder name from relative path if available
     const firstPath = (files[0] as any).webkitRelativePath;
     const folderName = firstPath ? firstPath.split('/')[0] : 'پوشه موسیقی';
     processBatchAudioFiles(fileArray, folderName);
     e.target.value = '';
   };
 
-  const handleMultiFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleMultiFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
     const fileArray = Array.from(files) as File[];
@@ -314,94 +484,18 @@ export default function PlayerManager({
     e.target.value = '';
   };
 
-  const handleOpenFolderPicker = async () => {
-    if (typeof window !== 'undefined' && 'showDirectoryPicker' in window) {
-      try {
-        const dirHandle = await (window as any).showDirectoryPicker();
-        const files: File[] = [];
-        
-        async function readDir(handle: any) {
-          for await (const entry of handle.values()) {
-            if (entry.kind === 'file') {
-              try {
-                const file = await entry.getFile();
-                if (file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac|opus|wma)$/i.test(file.name)) {
-                  files.push(file);
-                }
-              } catch (e) {
-                console.warn('Error reading file from dir:', e);
-              }
-            } else if (entry.kind === 'directory') {
-              // Read subfolders too
-              try {
-                await readDir(entry);
-              } catch (e) {
-                console.warn('Error reading subfolder:', e);
-              }
-            }
-          }
-        }
-
-        await readDir(dirHandle);
-
-        if (files.length > 0) {
-          await processBatchAudioFiles(files, dirHandle.name);
-          return;
-        } else {
-          showNotice(`هیچ فایل صوتی در پوشه "${dirHandle.name}" یافت نشد.`);
-          return;
-        }
-      } catch (err: any) {
-        if (err.name === 'AbortError') return; // User cancelled
-        console.warn('showDirectoryPicker error, falling back to input:', err);
-      }
-    }
-
-    // Fallback to hidden directory file input
-    folderInputRef.current?.click();
-  };
-
-  const handleOfflineSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!offlineAudioUrl || !title.trim() || !selectedRawFile) return;
-
-    const finalCover = uploadedCoverPreview || generateCanvasCover(title);
-    const finalArtist = artist.trim() || 'فایل شخصی';
-    const newTrackId = 't_off_' + Date.now();
-
-    try {
-      // Save permanently into IndexedDB
-      const persistedBlobUrl = await saveAudioToOfflineStorage(
-        newTrackId,
-        selectedRawFile,
-        selectedRawFile.name
-      );
-
-      onAddTrack(title.trim(), finalArtist, persistedBlobUrl || offlineAudioUrl, finalCover, true);
-      refreshStats();
-    } catch (err) {
-      console.error('Error saving to offline storage:', err);
-      onAddTrack(title.trim(), finalArtist, offlineAudioUrl, finalCover, true);
-    }
-
-    resetForm();
-  };
-
   const handleDeleteWithStorage = async (trackId: string) => {
     try {
       await removeAudioFromOfflineStorage(trackId);
-      refreshStats();
     } catch (err) {
       console.warn('Error removing from offline storage:', err);
     }
     onDeleteTrack(trackId);
   };
 
-  const resetForm = () => {
-    setTitle('');
-    setArtist('');
-    setUrl('');
-    setCoverUrl('');
+  const resetOfflineForm = () => {
+    setOfflineTitle('');
+    setOfflineArtist('');
     setOfflineAudioUrl(null);
     setUploadedCoverPreview(null);
     setOfflineFileName(null);
@@ -409,54 +503,51 @@ export default function PlayerManager({
     setShowAddForm(false);
   };
 
-  const filteredTracks = tracks.filter(t => {
-    if (filterMode === 'online') return !t.isOffline;
-    if (filterMode === 'offline') return !!t.isOffline;
-    return true;
-  });
-
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch" id="player-manager-tab-view">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch" id="player-manager-tab-view" dir="rtl">
       
-      {/* Left Column (LG: 5) - Large Retro Disc Player */}
-      <div className="lg:col-span-5 glass-card p-6 rounded-2xl flex flex-col items-center justify-between h-[580px] max-h-[580px] relative overflow-hidden shrink-0">
-        {/* Blurred background cover art inside player card */}
+      {/* Left Column (LG: 5) - Retro Vinyl Disc Player */}
+      <div className="lg:col-span-5 bg-[#12151c] border border-[#232733] p-6 rounded-2xl flex flex-col items-center justify-between h-[600px] max-h-[600px] relative overflow-hidden shrink-0 shadow-2xl">
         {currentTrack && (
           <div 
-            className="absolute inset-0 bg-cover bg-center filter blur-3xl scale-110 opacity-30 transition-all duration-1000 z-0"
+            className="absolute inset-0 bg-cover bg-center filter blur-3xl scale-125 opacity-25 transition-all duration-1000 z-0"
             style={{ backgroundImage: `url(${currentTrack.coverUrl})` }}
           />
         )}
 
         <div className="relative z-10 text-center w-full">
-          {currentTrack?.isOffline && (
-            <div className="flex items-center justify-center mb-2">
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-600 dark:text-purple-300 border border-purple-500/30">
-                آفلاین
+          {currentTrack && (
+            <div className="flex items-center justify-center mb-1">
+              <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border ${
+                currentTrack.isOffline 
+                  ? 'bg-purple-500/20 text-purple-300 border-purple-500/30' 
+                  : 'bg-[#1f6feb]/20 text-[#58a6ff] border-[#1f6feb]/30'
+              }`}>
+                {currentTrack.isOffline ? 'موزیک آفلاین (سیستم)' : 'موزیک آنلاین (وب)'}
               </span>
             </div>
           )}
-          
-          {/* Main Album Art or Rotating Vinyl */}
-          <div className="flex justify-center my-6">
-            <div className="relative w-52 h-52 rounded-full border-4 border-white/20 shadow-2xl overflow-hidden flex items-center justify-center bg-stone-950/80 backdrop-blur-md">
+
+          {/* Rotating Vinyl Disc */}
+          <div className="flex justify-center my-5">
+            <div className="relative w-52 h-52 rounded-full border-4 border-[#2b3345] shadow-2xl overflow-hidden flex items-center justify-center bg-[#0d1017] backdrop-blur-md">
               {currentTrack ? (
                 <motion.img 
                   src={currentTrack.coverUrl} 
                   alt={currentTrack.title} 
                   className="w-full h-full object-cover"
                   animate={{ rotate: isPlaying ? 360 : 0 }}
-                  transition={{ repeat: Infinity, duration: 15, ease: 'linear' }}
+                  transition={{ repeat: Infinity, duration: 18, ease: 'linear' }}
                 />
               ) : (
-                <div className="text-stone-400 flex flex-col items-center gap-2">
-                  <Headphones className="w-10 h-10 animate-bounce" />
+                <div className="text-[#8b949e] flex flex-col items-center gap-2">
+                  <Headphones className="w-10 h-10 animate-bounce text-[#58a6ff]" />
                   <span className="text-xs font-semibold">موزیکی در حال پخش نیست</span>
                 </div>
               )}
               {/* Vinyl center cutout hole */}
-              <div className="absolute w-12 h-12 rounded-full bg-white/80 dark:bg-slate-900/80 border-4 border-stone-900/60 dark:border-white/20 flex items-center justify-center">
-                <div className="w-2.5 h-2.5 rounded-full bg-stone-400" />
+              <div className="absolute w-12 h-12 rounded-full bg-[#161b22] border-4 border-[#30363d] flex items-center justify-center shadow-inner">
+                <div className="w-3 h-3 rounded-full bg-[#58a6ff]" />
               </div>
             </div>
           </div>
@@ -465,28 +556,28 @@ export default function PlayerManager({
           <div className="h-14">
             {currentTrack ? (
               <div className="space-y-1">
-                <h4 className="font-bold text-base text-stone-850 dark:text-white truncate px-4">{currentTrack.title}</h4>
-                <p className="text-xs text-stone-500 dark:text-stone-400 truncate px-4">{currentTrack.artist}</p>
+                <h4 className="font-bold text-sm md:text-base text-[#f0f3f6] truncate px-4">{currentTrack.title}</h4>
+                <p className="text-xs text-[#8b949e] truncate px-4">{currentTrack.artist}</p>
               </div>
             ) : (
-              <p className="text-xs text-stone-500 dark:text-stone-400 font-semibold">یک موسیقی را از لیست انتخاب کنید تا پخش آغاز شود</p>
+              <p className="text-xs text-[#8b949e] font-semibold">یک قطعه را از بخش آفلاین یا آنلاین انتخاب کنید</p>
             )}
           </div>
         </div>
 
-        {/* Audio Visualizer simulator lines */}
+        {/* Audio Visualizer Waves Simulator */}
         <div className="relative z-10 flex items-center justify-center gap-1.5 h-10 w-full px-6">
           {isPlaying ? (
-            Array.from({ length: 15 }).map((_, i) => (
+            Array.from({ length: 17 }).map((_, i) => (
               <motion.div
                 key={i}
-                className="w-1 bg-indigo-500 dark:bg-indigo-400 rounded-full"
+                className="w-1 bg-[#58a6ff] rounded-full"
                 animate={{ height: [8, Math.floor(Math.random() * 32) + 8, 8] }}
-                transition={{ repeat: Infinity, duration: 0.5 + Math.random() * 0.4, ease: 'easeInOut' }}
+                transition={{ repeat: Infinity, duration: 0.45 + Math.random() * 0.4, ease: 'easeInOut' }}
               />
             ))
           ) : (
-            <div className="h-0.5 w-1/2 bg-stone-200/50 dark:bg-white/10 rounded-full" />
+            <div className="h-0.5 w-1/2 bg-[#21262d] rounded-full" />
           )}
         </div>
 
@@ -494,7 +585,7 @@ export default function PlayerManager({
         <div className="relative z-10 flex items-center justify-center gap-4 w-full">
           <button
             onClick={onPrevTrack}
-            className="p-3 bg-white/30 hover:bg-white/50 dark:bg-white/5 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300 rounded-xl border border-white/10 transition-all active:scale-95 cursor-pointer"
+            className="p-3 bg-[#161b22] hover:bg-[#21262d] text-[#c9d1d9] rounded-xl border border-[#30363d] transition-all active:scale-95 cursor-pointer shadow-sm"
             title="قبلی"
           >
             <SkipBack className="w-5 h-5" />
@@ -502,70 +593,83 @@ export default function PlayerManager({
 
           <button
             onClick={onTogglePlay}
-            className="p-5 bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white rounded-full hover:scale-105 active:scale-95 transition-all shadow-lg flex items-center justify-center cursor-pointer border border-white/10"
-            title={isPlaying ? 'پاز' : 'پخش'}
+            className="p-4 bg-[#1f6feb] hover:bg-[#388bfd] text-white rounded-full hover:scale-105 active:scale-95 transition-all shadow-xl flex items-center justify-center cursor-pointer border border-[#388bfd]/50"
+            title={isPlaying ? 'توقف' : 'پخش'}
           >
-            {isPlaying ? <Pause className="w-6 h-6 fill-current" /> : <Play className="w-6 h-6 fill-current" />}
+            {isPlaying ? <Pause className="w-6 h-6 fill-current" /> : <Play className="w-6 h-6 fill-current translate-x-0.5" />}
           </button>
 
           <button
             onClick={onNextTrack}
-            className="p-3 bg-white/30 hover:bg-white/50 dark:bg-white/5 dark:hover:bg-white/10 text-stone-700 dark:text-stone-300 rounded-xl border border-white/10 transition-all active:scale-95 cursor-pointer"
+            className="p-3 bg-[#161b22] hover:bg-[#21262d] text-[#c9d1d9] rounded-xl border border-[#30363d] transition-all active:scale-95 cursor-pointer shadow-sm"
             title="بعدی"
           >
             <SkipForward className="w-5 h-5" />
           </button>
         </div>
-
       </div>
 
-      {/* Right Column (LG: 7) - Tracks list and custom creation */}
-      <div className="lg:col-span-7 flex flex-col h-[580px] max-h-[580px] min-h-0">
+      {/* Right Column (LG: 7) - Two Main Sections: Offline & Online */}
+      <div className="lg:col-span-7 flex flex-col h-[600px] max-h-[600px] min-h-0">
         
-        {/* Playlist Panel */}
-        <div className="glass-card p-5 rounded-2xl flex-1 flex flex-col h-full min-h-0 overflow-hidden">
+        <div className="bg-[#12151c] border border-[#232733] p-5 rounded-2xl flex-1 flex flex-col h-full min-h-0 overflow-hidden shadow-2xl">
           <div className="flex flex-col h-full flex-1 min-h-0 overflow-hidden">
+            
+            {/* 1. Header with Title & Main Search Bar */}
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 mb-3 shrink-0">
-              <h3 className="font-bold text-stone-850 dark:text-white text-sm md:text-base flex items-center gap-2">
-                <Music className="w-4.5 h-4.5 text-indigo-500" />
-                آرشیو موزیک و پادکست
+              <h3 className="font-bold text-[#f0f3f6] text-sm md:text-base flex items-center gap-2">
+                <Music className="w-5 h-5 text-[#58a6ff]" />
+                <span>آرشیو موزیک و پادکست</span>
               </h3>
 
+              {/* Action Buttons based on Active Tab */}
               <div className="flex items-center gap-2 flex-wrap">
-                {/* Select Music Folder Button */}
-                <button
-                  type="button"
-                  onClick={handleOpenFolderPicker}
-                  className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer shadow-md"
-                  title="انتخاب پوشه آهنگ‌ها از کامپیوتر یا دستگاه"
-                >
-                  <Folder className="w-3.5 h-3.5" />
-                  <span>پوشه موزیک</span>
-                </button>
+                {activeTab === 'offline' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleOpenFolderPicker}
+                      disabled={isScanningDir}
+                      className="px-3 py-1.5 bg-[#8957e5] hover:bg-[#a371f7] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer shadow-md disabled:opacity-50"
+                      title="انتخاب پوشه موزیک سیستم یا اسکن پوشه Music"
+                    >
+                      <Folder className="w-4 h-4" />
+                      <span>{isScanningDir ? 'در حال اسکن...' : 'پوشه موزیک'}</span>
+                    </button>
 
-                {/* Select Multiple Audio Files Button */}
-                <button
-                  type="button"
-                  onClick={() => multiFileInputRef.current?.click()}
-                  className="px-3 py-1.5 bg-stone-200/70 hover:bg-stone-300 dark:bg-white/10 dark:hover:bg-white/20 text-stone-700 dark:text-stone-200 text-xs font-bold rounded-xl flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
-                  title="انتخاب چند فایل صوتی هم‌زمان"
-                >
-                  <FolderUp className="w-3.5 h-3.5" />
-                  <span>انتخاب چند فایل</span>
-                </button>
+                    <button
+                      type="button"
+                      onClick={() => multiFileInputRef.current?.click()}
+                      className="px-3 py-1.5 bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] text-xs font-bold rounded-xl flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer border border-[#30363d]"
+                      title="انتخاب چند فایل صوتی هم‌زمان"
+                    >
+                      <FolderUp className="w-3.5 h-3.5 text-[#58a6ff]" />
+                      <span>چند فایل</span>
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={() => setShowAddForm(!showAddForm)}
-                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer shadow-md"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  {showAddForm ? 'بستن' : 'افزودن تکی'}
-                </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddForm(!showAddForm)}
+                      className="px-3 py-1.5 bg-[#1f6feb] hover:bg-[#388bfd] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer shadow-md"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{showAddForm ? 'بستن' : 'افزودن تکی'}</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddForm(!showAddForm)}
+                    className="px-3 py-1.5 bg-[#1f6feb] hover:bg-[#388bfd] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer shadow-md"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{showAddForm ? 'بستن' : 'افزودن لینک آنلاین'}</span>
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Hidden Folder & Multi-file inputs */}
+            {/* Hidden File Inputs */}
             <input
               ref={(el) => {
                 folderInputRef.current = el;
@@ -576,7 +680,7 @@ export default function PlayerManager({
               }}
               type="file"
               multiple
-              onChange={handleFolderSelect}
+              onChange={handleFolderInputChange}
               className="hidden"
             />
             <input
@@ -585,245 +689,168 @@ export default function PlayerManager({
               }}
               type="file"
               multiple
-              accept="audio/*"
-              onChange={handleMultiFileSelect}
+              accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus"
+              onChange={handleMultiFileInputChange}
               className="hidden"
             />
 
+            {/* 2. THE DUAL TAB SWITCH: OFFLINE vs ONLINE */}
+            <div className="grid grid-cols-2 gap-2 p-1 bg-[#0d1017] border border-[#21262d] rounded-xl mb-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('offline');
+                  setShowAddForm(false);
+                }}
+                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  activeTab === 'offline'
+                    ? 'bg-[#1f2637] text-[#58a6ff] border border-[#2e3b56] shadow-sm font-black'
+                    : 'text-[#8b949e] hover:text-[#f0f3f6] hover:bg-[#161b24]'
+                }`}
+              >
+                <HardDrive className="w-4 h-4 text-[#8957e5]" />
+                <span>موزیک آفلاین (سیستم)</span>
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold ${
+                  activeTab === 'offline' ? 'bg-[#8957e5]/25 text-[#a371f7]' : 'bg-[#21262d] text-[#8b949e]'
+                }`}>
+                  {offlineTracks.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('online');
+                  setShowAddForm(false);
+                }}
+                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  activeTab === 'online'
+                    ? 'bg-[#1f2637] text-[#58a6ff] border border-[#2e3b56] shadow-sm font-black'
+                    : 'text-[#8b949e] hover:text-[#f0f3f6] hover:bg-[#161b24]'
+                }`}
+              >
+                <Wifi className="w-4 h-4 text-[#58a6ff]" />
+                <span>موزیک آنلاین (اینترنتی)</span>
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold ${
+                  activeTab === 'online' ? 'bg-[#1f6feb]/25 text-[#58a6ff]' : 'bg-[#21262d] text-[#8b949e]'
+                }`}>
+                  {onlineTracks.length}
+                </span>
+              </button>
+            </div>
+
             {/* BATCH IMPORT PROGRESS BANNER */}
             {batchImportProgress && (
-              <div className="mb-3 p-3 bg-purple-500/15 border border-purple-500/30 rounded-xl space-y-2 animate-pulse">
-                <div className="flex items-center justify-between text-xs font-bold text-purple-700 dark:text-purple-300">
+              <div className="mb-3 p-3 bg-purple-500/15 border border-purple-500/30 rounded-xl space-y-2 animate-pulse shrink-0">
+                <div className="flex items-center justify-between text-xs font-bold text-purple-300">
                   <span className="flex items-center gap-1.5">
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    در حال استخراج و ذخیره آهنگ‌ها از {batchImportProgress.folderName || 'پوشه'}...
+                    در حال استخراج و ذخیره‌سازی از {batchImportProgress.folderName || 'پوشه'}...
                   </span>
-                  <span>{batchImportProgress.current} از {batchImportProgress.total}</span>
+                  <span className="font-mono">{batchImportProgress.current} / {batchImportProgress.total}</span>
                 </div>
-                <div className="w-full bg-purple-200/50 dark:bg-purple-950/50 h-2 rounded-full overflow-hidden">
+                <div className="w-full bg-purple-950/60 h-2 rounded-full overflow-hidden">
                   <div 
-                    className="bg-purple-600 h-full transition-all duration-200"
+                    className="bg-[#a371f7] h-full transition-all duration-150"
                     style={{ width: `${Math.round((batchImportProgress.current / batchImportProgress.total) * 100)}%` }}
                   />
                 </div>
               </div>
             )}
 
-            {/* NOTICE MESSAGE TOAST */}
+            {/* NOTICE MESSAGE BANNER */}
             {noticeMessage && (
-              <div className="mb-3 p-2.5 bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 rounded-xl text-xs font-bold flex items-center gap-2">
-                <Check className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span>{noticeMessage}</span>
+              <div className={`mb-3 p-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shrink-0 border ${
+                noticeMessage.isError 
+                  ? 'bg-[#da3633]/15 text-[#f85149] border-[#da3633]/30' 
+                  : 'bg-[#238636]/15 text-[#3fb950] border-[#238636]/30'
+              }`}>
+                {noticeMessage.isError ? <AlertCircle className="w-4 h-4 shrink-0" /> : <Check className="w-4 h-4 shrink-0" />}
+                <span>{noticeMessage.text}</span>
               </div>
             )}
 
-            {/* DIRECTORY FILTER TABS & PERSISTENT STORAGE STATS */}
-            <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-stone-200/50 dark:border-white/5 overflow-x-auto">
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setFilterMode('all')}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    filterMode === 'all'
-                      ? 'bg-white text-black shadow-xs font-black'
-                      : 'bg-stone-100 dark:bg-white/5 text-stone-600 dark:text-stone-400 hover:bg-stone-200/60 hover:text-black dark:hover:text-black'
-                  }`}
-                  style={filterMode === 'all' ? { color: '#000000', backgroundColor: '#FFFFFF' } : undefined}
-                >
-                  همه ({tracks.length})
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setFilterMode('offline')}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                    filterMode === 'offline'
-                      ? 'bg-purple-600 text-white shadow-xs'
-                      : 'bg-stone-100 dark:bg-white/5 text-purple-600 dark:text-purple-400 hover:bg-purple-500/10'
-                  }`}
-                >
-                  <HardDrive className="w-3.5 h-3.5" />
-                  <span>دایرکتوری آفلاین</span>
-                  <span className="text-[10px] opacity-80">({tracks.filter(t => t.isOffline).length})</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setFilterMode('online')}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                    filterMode === 'online'
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'bg-stone-100 dark:bg-white/5 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10'
-                  }`}
-                >
-                  <Wifi className="w-3.5 h-3.5" />
-                  <span>آنلاین</span>
-                  <span className="text-[10px] opacity-80">({tracks.filter(t => !t.isOffline).length})</span>
-                </button>
-              </div>
-
-              {storageStats.totalTracks > 0 && (
-                <div className="text-[10px] font-bold text-stone-500 dark:text-stone-400 flex items-center gap-1 bg-purple-500/10 px-2 py-1 rounded-lg border border-purple-500/20 shrink-0">
-                  <Database className="w-3 h-3 text-purple-500" />
-                  <span>حافظه محلی: {storageStats.formattedSize}</span>
-                </div>
-              )}
-            </div>
-
-            {/* OFFLINE DIRECTORY INFO BANNER */}
-            {filterMode === 'offline' && (
-              <div className="p-3 mb-3 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2">
-                  <HardDrive className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
-                  <span className="text-stone-700 dark:text-stone-200 text-[11px] leading-relaxed">
-                    موسیقی‌های دایرکتوری آفلاین در <strong>حافظه پایدار IndexedDB</strong> ذخیره می‌شوند و پس از رفرش یا قطع اینترنت هم در دسترس هستند.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddMode('offline');
-                    setShowAddForm(true);
-                  }}
-                  className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-[10px] font-bold shrink-0 shadow-xs cursor-pointer"
-                >
-                  + افزودن فایل
-                </button>
-              </div>
-            )}
-
-            {/* ADD MUSIC FORM WITH ONLINE & OFFLINE TABS */}
+            {/* 3. ADD FORMS COLLAPSIBLE */}
             <AnimatePresence>
               {showAddForm && (
                 <motion.div
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
-                  className="overflow-hidden mb-4"
+                  className="overflow-hidden mb-3 shrink-0"
                 >
-                  <div className="bg-stone-100/80 dark:bg-black/40 p-4 rounded-xl border border-stone-200/60 dark:border-white/10 space-y-4">
+                  <div className="bg-[#0d1017] p-4 rounded-xl border border-[#232733] space-y-3">
                     
-                    {/* Form Sub-Tabs */}
-                    <div className="flex items-center gap-2 border-b border-stone-200/60 dark:border-white/10 pb-3">
-                      <button
-                        type="button"
-                        onClick={() => setAddMode('offline')}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
-                          addMode === 'offline'
-                            ? 'bg-purple-600 text-white shadow-md'
-                            : 'bg-stone-200/60 dark:bg-white/10 text-stone-600 dark:text-stone-300 hover:bg-stone-300'
-                        }`}
-                      >
-                        <Upload className="w-3.5 h-3.5" />
-                        آفلاین
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setAddMode('online')}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
-                          addMode === 'online'
-                            ? 'bg-indigo-600 text-white shadow-md'
-                            : 'bg-stone-200/60 dark:bg-white/10 text-stone-600 dark:text-stone-300 hover:bg-stone-300'
-                        }`}
-                      >
-                        <Wifi className="w-3.5 h-3.5" />
-                        آنلاین
-                      </button>
-                    </div>
-
-                    {/* OFFLINE UPLOAD FORM */}
-                    {addMode === 'offline' ? (
+                    {activeTab === 'offline' ? (
+                      /* OFFLINE UPLOAD FORM */
                       <form onSubmit={handleOfflineSubmit} className="space-y-3">
                         <input
                           ref={fileInputRef}
                           type="file"
-                          accept="audio/*"
+                          accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus"
                           onChange={handleOfflineFileSelect}
                           className="hidden"
                         />
 
-                        {/* Import Options Grid */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div className="grid grid-cols-2 gap-2">
                           <button
                             type="button"
                             onClick={handleOpenFolderPicker}
-                            className="border-2 border-dashed border-purple-500/40 hover:border-purple-500 rounded-2xl p-3 text-center cursor-pointer transition-all bg-purple-500/5 hover:bg-purple-500/10 flex flex-col items-center justify-center gap-1.5 active:scale-95"
+                            className="border border-dashed border-[#8957e5]/40 hover:border-[#8957e5] rounded-xl p-3 text-center cursor-pointer transition-all bg-[#8957e5]/10 hover:bg-[#8957e5]/20 flex flex-col items-center justify-center gap-1 active:scale-95"
                           >
-                            <Folder className="w-6 h-6 text-purple-600 dark:text-purple-400" />
-                            <span className="text-xs font-bold text-stone-800 dark:text-stone-200">
-                              انتخاب پوشه کامل
-                            </span>
-                            <span className="text-[10px] text-stone-500 dark:text-stone-400">
-                              بارگیری تمام فایل‌های درون پوشه
-                            </span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => multiFileInputRef.current?.click()}
-                            className="border-2 border-dashed border-indigo-500/40 hover:border-indigo-500 rounded-2xl p-3 text-center cursor-pointer transition-all bg-indigo-500/5 hover:bg-indigo-500/10 flex flex-col items-center justify-center gap-1.5 active:scale-95"
-                          >
-                            <FolderUp className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
-                            <span className="text-xs font-bold text-stone-800 dark:text-stone-200">
-                              انتخاب چند فایل
-                            </span>
-                            <span className="text-[10px] text-stone-500 dark:text-stone-400">
-                              انتخاب دسته‌جمعی آهنگ‌ها
-                            </span>
+                            <Folder className="w-5 h-5 text-[#a371f7]" />
+                            <span className="text-xs font-bold text-[#f0f3f6]">انتخاب پوشه کامل</span>
+                            <span className="text-[10px] text-[#8b949e]">اسکن تمام فایل‌های پوشه</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
-                            className="border-2 border-dashed border-stone-400/40 hover:border-purple-500 rounded-2xl p-3 text-center cursor-pointer transition-all bg-white/40 dark:bg-white/5 hover:bg-purple-500/5 flex flex-col items-center justify-center gap-1.5 active:scale-95"
+                            className="border border-dashed border-[#30363d] hover:border-[#58a6ff] rounded-xl p-3 text-center cursor-pointer transition-all bg-[#161b22] hover:bg-[#1f2637] flex flex-col items-center justify-center gap-1 active:scale-95"
                           >
-                            <Music className="w-6 h-6 text-stone-600 dark:text-stone-300" />
-                            <span className="text-xs font-bold text-stone-800 dark:text-stone-200">
-                              {offlineFileName ? 'تغییر فایل تکی' : 'انتخاب فایل تکی'}
+                            <FileAudio className="w-5 h-5 text-[#58a6ff]" />
+                            <span className="text-xs font-bold text-[#f0f3f6]">
+                              {offlineFileName ? 'تغییر فایل انتخابی' : 'انتخاب فایل صوتی'}
                             </span>
-                            <span className="text-[10px] text-stone-500 dark:text-stone-400">
-                              با امکان تغییر نام و کاور
-                            </span>
+                            <span className="text-[10px] text-[#8b949e]">با امکان ویرایش نام</span>
                           </button>
                         </div>
 
-                        {/* Preview Extracted Cover & Meta */}
-                        {offlineAudioUrl && (
-                          <div className="p-3 bg-white/50 dark:bg-stone-900/50 rounded-xl border border-purple-500/20 flex items-center gap-3">
+                        {offlineFileName && (
+                          <div className="p-3 bg-[#161b22] rounded-xl border border-[#30363d] flex items-center gap-3">
                             {uploadedCoverPreview ? (
                               <img
                                 src={uploadedCoverPreview}
-                                alt="کاور کاور"
-                                className="w-14 h-14 rounded-xl object-cover shadow-md border border-white/20"
+                                alt="کاور"
+                                className="w-12 h-12 rounded-lg object-cover border border-[#30363d]"
                               />
                             ) : (
-                              <div className="w-14 h-14 rounded-xl bg-purple-600 flex items-center justify-center text-white font-bold text-xs">
+                              <div className="w-12 h-12 rounded-lg bg-[#8957e5] flex items-center justify-center text-white font-bold text-xs">
                                 ♫
                               </div>
                             )}
 
-                            <div className="flex-1 space-y-1">
-                              <span className="text-[10px] font-bold text-purple-500 flex items-center gap-1">
+                            <div className="flex-1 space-y-1.5">
+                              <span className="text-[10.5px] font-bold text-[#3fb950] flex items-center gap-1">
                                 <Check className="w-3 h-3" />
-                                کاور و فایل با موفقیت شناسایی شد
+                                فایل شناسایی شد: {offlineFileName}
                               </span>
                               <div className="grid grid-cols-2 gap-2">
                                 <input
                                   type="text"
-                                  value={title}
-                                  onChange={(e) => setTitle(e.target.value)}
+                                  value={offlineTitle}
+                                  onChange={(e) => setOfflineTitle(e.target.value)}
                                   placeholder="عنوان آهنگ..."
                                   required
-                                  className="px-2 py-1 bg-white dark:bg-black/40 border border-stone-200 dark:border-white/10 rounded-lg text-xs font-bold"
+                                  className="px-2.5 py-1.5 bg-[#0d1017] border border-[#30363d] focus:border-[#58a6ff] rounded-lg text-xs text-[#c9d1d9] outline-none"
                                 />
                                 <input
                                   type="text"
-                                  value={artist}
-                                  onChange={(e) => setArtist(e.target.value)}
-                                  placeholder="نام خواننده..."
+                                  value={offlineArtist}
+                                  onChange={(e) => setOfflineArtist(e.target.value)}
+                                  placeholder="نام خواننده / هنرمند..."
                                   required
-                                  className="px-2 py-1 bg-white dark:bg-black/40 border border-stone-200 dark:border-white/10 rounded-lg text-xs font-bold"
+                                  className="px-2.5 py-1.5 bg-[#0d1017] border border-[#30363d] focus:border-[#58a6ff] rounded-lg text-xs text-[#c9d1d9] outline-none"
                                 />
                               </div>
                             </div>
@@ -832,87 +859,122 @@ export default function PlayerManager({
 
                         <button
                           type="submit"
-                          disabled={!offlineAudioUrl || isProcessingFile}
-                          className="w-full py-2.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer shadow-md transition-all flex items-center justify-center gap-2"
+                          disabled={!selectedRawFile || isProcessingFile}
+                          className="w-full py-2 bg-[#8957e5] hover:bg-[#a371f7] disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer shadow-md transition-all flex items-center justify-center gap-2"
                         >
-                          ذخیره
+                          {isProcessingFile ? 'در حال ذخیره‌سازی...' : 'ذخیره در آرشیو آفلاین'}
                         </button>
                       </form>
                     ) : (
-                      /* ONLINE LINK FORM */
+                      /* ONLINE STREAM FORM */
                       <form onSubmit={handleOnlineSubmit} className="space-y-3">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           <div className="space-y-1">
-                            <label className="text-3xs font-bold text-stone-500 dark:text-stone-400 block">عنوان آهنگ</label>
+                            <label className="text-[11px] font-bold text-[#8b949e] block">عنوان آهنگ</label>
                             <input
                               type="text"
-                              value={title}
-                              onChange={(e) => setTitle(e.target.value)}
-                              placeholder="مثلا: پیانو فرکانس آلفا"
-                              className="w-full p-2 bg-white/60 dark:bg-black/25 border border-stone-200/50 dark:border-white/10 rounded-lg text-xs focus:outline-none focus:border-indigo-400 text-stone-800 dark:text-stone-100 text-right font-bold"
+                              value={onlineTitle}
+                              onChange={(e) => setOnlineTitle(e.target.value)}
+                              placeholder="مثال: موسیقی آرامش‌بخش فرکانس آلفا"
+                              className="w-full px-3 py-2 bg-[#161b22] border border-[#30363d] focus:border-[#58a6ff] rounded-xl text-xs text-[#c9d1d9] outline-none"
                               required
                             />
                           </div>
+
                           <div className="space-y-1">
-                            <label className="text-3xs font-bold text-stone-500 dark:text-stone-400 block">نام هنرمند / ناشر</label>
+                            <label className="text-[11px] font-bold text-[#8b949e] block">نام هنرمند / ناشر</label>
                             <input
                               type="text"
-                              value={artist}
-                              onChange={(e) => setArtist(e.target.value)}
-                              placeholder="مثلا: بتهوون، امبینت ذن"
-                              className="w-full p-2 bg-white/60 dark:bg-black/25 border border-stone-200/50 dark:border-white/10 rounded-lg text-xs focus:outline-none focus:border-indigo-400 text-stone-800 dark:text-stone-100 text-right font-bold"
+                              value={onlineArtist}
+                              onChange={(e) => setOnlineArtist(e.target.value)}
+                              placeholder="مثال: بتهوون، لو-فای استودیو"
+                              className="w-full px-3 py-2 bg-[#161b22] border border-[#30363d] focus:border-[#58a6ff] rounded-xl text-xs text-[#c9d1d9] outline-none"
                               required
                             />
                           </div>
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-3xs font-bold text-stone-500 dark:text-stone-400 flex items-center gap-1">
-                            <Link2 className="w-3 h-3 text-indigo-500" />
-                            لینک مستقیم فایل صوتی (MP3/WAV)
+                          <label className="text-[11px] font-bold text-[#8b949e] flex items-center gap-1">
+                            <Link2 className="w-3.5 h-3.5 text-[#58a6ff]" />
+                            لینک مستقیم فایل صوتی (MP3/WAV/AAC)
                           </label>
                           <input
                             type="url"
-                            value={url}
-                            onChange={(e) => setUrl(e.target.value)}
+                            value={onlineUrl}
+                            onChange={(e) => setOnlineUrl(e.target.value)}
                             placeholder="https://example.com/audio.mp3"
-                            className="w-full p-2 bg-white/60 dark:bg-black/25 border border-stone-200/50 dark:border-white/10 rounded-lg text-xs focus:outline-none focus:border-indigo-400 text-stone-700 dark:text-indigo-300 font-mono text-left"
+                            className="w-full px-3 py-2 bg-[#161b22] border border-[#30363d] focus:border-[#58a6ff] rounded-xl text-xs text-[#58a6ff] font-mono outline-none text-left"
+                            dir="ltr"
                             required
                           />
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-3xs font-bold text-stone-500 dark:text-stone-400 flex items-center gap-1">
-                            <Image className="w-3 h-3 text-indigo-500" />
-                            آدرس تصویر کاور (اختیاری)
+                          <label className="text-[11px] font-bold text-[#8b949e] flex items-center gap-1">
+                            <Image className="w-3.5 h-3.5 text-[#58a6ff]" />
+                            آدرس اینترنتی کاور آلبوم (اختیاری)
                           </label>
                           <input
                             type="url"
-                            value={coverUrl}
-                            onChange={(e) => setCoverUrl(e.target.value)}
+                            value={onlineCoverUrl}
+                            onChange={(e) => setOnlineCoverUrl(e.target.value)}
                             placeholder="https://example.com/cover.jpg"
-                            className="w-full p-2 bg-white/60 dark:bg-black/25 border border-stone-200/50 dark:border-white/10 rounded-lg text-xs focus:outline-none focus:border-indigo-400 text-stone-700 dark:text-indigo-300 font-mono text-left"
+                            className="w-full px-3 py-2 bg-[#161b22] border border-[#30363d] focus:border-[#58a6ff] rounded-xl text-xs text-[#8b949e] font-mono outline-none text-left"
+                            dir="ltr"
                           />
                         </div>
 
                         <button
                           type="submit"
-                          className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl cursor-pointer shadow-md transition-all flex items-center justify-center gap-2"
+                          className="w-full py-2 bg-[#1f6feb] hover:bg-[#388bfd] text-white text-xs font-bold rounded-xl cursor-pointer shadow-md transition-all flex items-center justify-center gap-2"
                         >
-                          ذخیره
+                          ذخیره در لیست آنلاین
                         </button>
                       </form>
                     )}
+
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
 
-            {/* Tracks loop */}
-            <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1.5 custom-scrollbar">
+            {/* 4. TRACKS LIST */}
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
               {filteredTracks.length === 0 ? (
-                <div className="text-center py-8 text-stone-400 text-xs font-semibold">
-                  موزیکی در این بخش موجود نیست.
+                <div className="text-center py-12 px-4 rounded-xl border border-dashed border-[#232733] bg-[#0d1017]/50 flex flex-col items-center justify-center gap-3">
+                  <div className="p-3 rounded-full bg-[#161b24] text-[#8b949e] border border-[#21262d]">
+                    {activeTab === 'offline' ? <HardDrive className="w-6 h-6 text-[#8957e5]" /> : <Wifi className="w-6 h-6 text-[#58a6ff]" />}
+                  </div>
+                  <div className="text-center">
+                    <h4 className="text-xs font-bold text-[#f0f3f6]">
+                      {activeTab === 'offline' ? 'آرشیو موزیک آفلاین خالی است' : 'هنوز موزیک آنلاینی افزوده نشده است'}
+                    </h4>
+                    <p className="text-[11px] text-[#8b949e] mt-1 max-w-sm">
+                      {activeTab === 'offline' 
+                        ? 'می‌توانید با دکمه زیر پوشه موزیک سیستم را اسکن کرده یا فایل صوتی موردنظرتان را بارگذاری کنید.' 
+                        : 'برای افزودن لینک پخش آنلاین موسیقی، دکمه افزودن لینک را بزنید.'}
+                    </p>
+                  </div>
+                  {activeTab === 'offline' ? (
+                    <button
+                      type="button"
+                      onClick={handleOpenFolderPicker}
+                      className="px-3.5 py-1.5 bg-[#8957e5] hover:bg-[#a371f7] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-md"
+                    >
+                      <Folder className="w-4 h-4" />
+                      اسکن پوشه موزیک سیستم
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowAddForm(true)}
+                      className="px-3.5 py-1.5 bg-[#1f6feb] hover:bg-[#388bfd] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-md"
+                    >
+                      <Plus className="w-4 h-4" />
+                      افزودن لینک آنلاین
+                    </button>
+                  )}
                 </div>
               ) : (
                 filteredTracks.map((track) => {
@@ -920,40 +982,42 @@ export default function PlayerManager({
                   return (
                     <div
                       key={track.id}
-                      className={`flex items-center justify-between p-2.5 rounded-2xl border transition-all cursor-pointer ${
+                      className={`flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer select-none ${
                         isActive 
-                          ? 'bg-indigo-500/15 dark:bg-indigo-500/25 border-indigo-500/40 font-semibold shadow-sm' 
-                          : 'bg-white/20 dark:bg-white/5 border-white/5 hover:bg-white/30 dark:hover:bg-white/10'
+                          ? 'bg-[#1f2637] border-[#388bfd] font-semibold shadow-md ring-1 ring-[#388bfd]/30' 
+                          : 'bg-[#161b24] border-[#21262d] hover:bg-[#1c222e] hover:border-[#30363d]'
                       }`}
                       onClick={() => onSelectTrack(track)}
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 overflow-hidden">
                         <img 
                           src={track.coverUrl} 
                           alt={track.title} 
-                          className="w-10 h-10 rounded-xl object-cover shadow-sm border border-white/10 shrink-0"
+                          className="w-10 h-10 rounded-lg object-cover border border-[#30363d] shrink-0"
                         />
-                        <div className="text-right">
+                        <div className="text-right overflow-hidden">
                           <div className="flex items-center gap-1.5">
-                            <span className={`text-xs block ${isActive ? 'text-indigo-600 dark:text-indigo-400 font-bold' : 'text-stone-850 dark:text-stone-200'}`}>
+                            <span className={`text-xs block truncate ${isActive ? 'text-[#58a6ff] font-bold' : 'text-[#f0f3f6]'}`}>
                               {track.title}
                             </span>
-                            {track.isOffline && (
-                              <span className="px-1.5 py-0.2 rounded-md text-[9px] font-extrabold bg-purple-500/20 text-purple-600 dark:text-purple-300 border border-purple-500/20">
-                                آفلاین
-                              </span>
-                            )}
+                            <span className={`px-1.5 py-0.2 rounded-md text-[9px] font-mono font-extrabold border shrink-0 ${
+                              track.isOffline 
+                                ? 'bg-[#8957e5]/20 text-[#a371f7] border-[#8957e5]/30' 
+                                : 'bg-[#1f6feb]/20 text-[#58a6ff] border-[#1f6feb]/30'
+                            }`}>
+                              {track.isOffline ? 'آفلاین' : 'آنلاین'}
+                            </span>
                           </div>
-                          <span className="text-3xs text-stone-500 dark:text-stone-400 block mt-0.5">{track.artist}</span>
+                          <span className="text-[11px] text-[#8b949e] block mt-0.5 truncate">{track.artist}</span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
                         {isActive && isPlaying && (
                           <div className="flex items-center gap-0.5 h-3 px-1">
-                            <span className="w-0.5 h-3 bg-indigo-500 dark:bg-indigo-400 rounded-full animate-pulse" />
-                            <span className="w-0.5 h-2 bg-indigo-500 dark:bg-indigo-400 rounded-full animate-pulse delay-75" />
-                            <span className="w-0.5 h-3 bg-indigo-500 dark:bg-indigo-400 rounded-full animate-pulse delay-150" />
+                            <span className="w-0.5 h-3 bg-[#58a6ff] rounded-full animate-pulse" />
+                            <span className="w-0.5 h-2 bg-[#58a6ff] rounded-full animate-pulse delay-75" />
+                            <span className="w-0.5 h-3 bg-[#58a6ff] rounded-full animate-pulse delay-150" />
                           </div>
                         )}
 
@@ -963,8 +1027,8 @@ export default function PlayerManager({
                               handleDeleteWithStorage(track.id);
                               setConfirmDeleteTrackId(null);
                             }}
-                            className="px-2 py-1 text-4xs font-bold text-white bg-rose-500 hover:bg-rose-600 rounded-lg active:scale-95 transition-all cursor-pointer flex items-center gap-1 shrink-0 animate-pulse"
-                            title="تایید نهایی حذف"
+                            className="px-2 py-1 text-[10px] font-bold text-white bg-[#da3633] hover:bg-[#f85149] rounded-lg active:scale-95 transition-all cursor-pointer flex items-center gap-1 animate-pulse"
+                            title="تایید حذف"
                           >
                             <Trash2 className="w-3 h-3" />
                             تایید
@@ -975,10 +1039,10 @@ export default function PlayerManager({
                               setConfirmDeleteTrackId(track.id);
                               setTimeout(() => setConfirmDeleteTrackId(curr => curr === track.id ? null : curr), 4000);
                             }}
-                            className="p-1.5 text-stone-400 hover:text-rose-500 hover:bg-rose-50/50 dark:hover:bg-rose-950/20 rounded-lg active:scale-95 border border-transparent hover:border-white/10 transition-all cursor-pointer shrink-0"
+                            className="p-1.5 text-[#8b949e] hover:text-[#f85149] hover:bg-[#da3633]/15 rounded-lg active:scale-95 transition-all cursor-pointer"
                             title="حذف از لیست"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         )}
                       </div>
@@ -988,6 +1052,7 @@ export default function PlayerManager({
                 })
               )}
             </div>
+
           </div>
         </div>
 

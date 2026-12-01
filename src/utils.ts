@@ -5,7 +5,8 @@
 
 import { 
   AppState, Habit, Journal, PlannerEvent, Track, FocusSession, 
-  Book, Goal, MindMap, Note, CRMCustomer, CRMOrder, DocFileItem, DashboardWidgetConfig 
+  Book, Goal, Note, CRMCustomer, CRMOrder, DocFileItem, DashboardWidgetConfig,
+  MCPServerConfig 
 } from './types';
 import { setGeminiApiKey } from './lib/secureKey';
 
@@ -313,36 +314,21 @@ export function getPersianFullDate(dateStr: string): string {
   }
 }
 
-// Sample initial tracks
+// Initial tracks - local music from Linux Music directory
 export const DEFAULT_TRACKS: Track[] = [
   {
-    id: 't1',
-    title: 'باران جنگل آرام',
-    artist: 'صدای طبیعت',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3', // reliable sample
-    coverUrl: 'https://images.unsplash.com/photo-1486572788966-cfd3df1f5b42?w=300&auto=format&fit=crop&q=60'
-  },
-  {
-    id: 't2',
-    title: 'کافه بارانی لو-فای',
-    artist: 'لو-فای چیل',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3',
-    coverUrl: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=300&auto=format&fit=crop&q=60'
-  },
-  {
-    id: 't3',
-    title: 'موسیقی مدیتیشن عمیق',
-    artist: 'ذن امبینت',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3',
-    coverUrl: 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=300&auto=format&fit=crop&q=60'
+    id: 't_campfire_ancient_forest',
+    title: 'Real Campfire by the Night River',
+    artist: 'Ancient Forest (صدای آرامش‌بخش آتش و جنگل)',
+    url: `/api/audio/stream?path=${encodeURIComponent('/home/arash/Music/Real_Campfire_by_the_Night_River_—_Hidden_between_Ancient_Forest.mp3')}`,
+    coverUrl: 'https://images.unsplash.com/photo-1510312305653-8ed496efae75?w=400&auto=format&fit=crop&q=80',
+    isOffline: true
   }
 ];
 
 export const INITIAL_BOOKS: Book[] = [];
 
 export const INITIAL_GOALS: Goal[] = [];
-
-export const INITIAL_MINDMAPS: MindMap[] = [];
 
 export const INITIAL_NOTES: Note[] = [];
 
@@ -524,17 +510,69 @@ export const DEFAULT_DOCS: DocFileItem[] = [
 ];
 
 export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
-  { id: 'clock', title: 'ساعت و تاریخ زنده', visible: true, size: '1x' },
-  { id: 'player', title: 'موزیک پلیر شخصی', visible: true, size: '1x' },
-  { id: 'weekly_planner', title: 'برنامه‌ریزی هفتگی', visible: true, size: 'full' },
+  { id: 'clock', title: 'ساعت و تقویم زنده', visible: true, size: 'half' },
+  { id: 'player', title: 'موزیک پلیر شخصی', visible: true, size: 'half' },
+  { id: 'weekly_planner', title: 'برنامه‌ریزی هفتگی', visible: true, size: '2x' },
   { id: 'daily_habits', title: 'عادت‌های روزانه شما', visible: true, size: '1x' },
   { id: 'crm_summary', title: 'سفارش‌ها و پایپ‌لاین CRM', visible: true, size: '1x' },
-  { id: 'habits_chart', title: 'آمار پیشرفت عادات', visible: true, size: '2x' },
+  { id: 'habits_chart', title: 'نمودار فعالیت عادات', visible: true, size: '2x' },
   { id: 'finance', title: 'خلاصه وضعیت مالی', visible: true, size: '1x' },
   { id: 'tasks_summary', title: 'تسک‌های معوقه و امروز', visible: true, size: '1x' },
   { id: 'journal_recent', title: 'آخرین یادداشت‌های ژورنال', visible: true, size: '1x' },
-  { id: 'goals_tracker', title: 'اهداف و تارگت‌های کلیدی', visible: true, size: '1x' },
-  { id: 'docs_recent', title: 'اسناد و جزوات اخیر', visible: true, size: '1x' }
+  { id: 'goals_tracker', title: 'اهداف و تارگت‌های کلیدی', visible: true, size: 'half' },
+  { id: 'docs_recent', title: 'اسناد و جزوات اخیر', visible: true, size: 'half' }
+];
+
+export const DEFAULT_MCP_SERVERS: MCPServerConfig[] = [
+  {
+    id: 'mcp_universal',
+    name: 'Pensiv Universal MCP (اتصال سراسری و مستقل از سیستم‌عامل)',
+    transport: 'sse',
+    url: 'http://127.0.0.1:3000/api/mcp/sse',
+    description: 'سرور جامع بر بستر HTTP/SSE - بدون نیاز به مسیر فایل، کاملاً مستقل از سیستم‌عامل (Windows, macOS, Linux) و سازگار با همه ایجنت‌ها',
+    enabled: true,
+    status: 'connected',
+  },
+  {
+    id: 'mcp_universal_stdio',
+    name: 'Pensiv Universal Stdio (پروسس محلی همه محیط‌ها)',
+    transport: 'stdio',
+    command: 'node',
+    args: ['scripts/pensiv-mcp.cjs', '--agent=universal'],
+    description: 'اجرای اسکریپت MCP از طریق Stdio با دسترسی مستقیم محلی به تسک‌ها، ژورنال‌ها و CRM در کلیه محیط‌ها',
+    enabled: true,
+    status: 'connected',
+  },
+  {
+    id: 'mcp_antigravity',
+    name: 'Antigravity Core Bridge (گوگل آنتی‌گرویتی)',
+    transport: 'stdio',
+    command: 'node',
+    args: ['scripts/pensiv-mcp.cjs', '--agent=antigravity'],
+    description: 'پل ارتباطی اختصاصی با Google Antigravity IDE برای همگام‌سازی بلادرنگ تسک‌ها، CRM و اسناد',
+    enabled: true,
+    status: 'connected',
+  },
+  {
+    id: 'mcp_claude',
+    name: 'Claude Context Protocol (کلاد دسکتاپ و کد)',
+    transport: 'stdio',
+    command: 'node',
+    args: ['scripts/pensiv-mcp.cjs', '--agent=claude'],
+    description: 'اتصال استاندارد با Anthropic Claude Desktop & Claude Code جهت تزریق داده‌های ذهن دوم Pensiv',
+    enabled: true,
+    status: 'connected',
+  },
+  {
+    id: 'mcp_codex',
+    name: 'Codex / Cursor Developer Agent (کدکس و کورسور)',
+    transport: 'stdio',
+    command: 'node',
+    args: ['scripts/pensiv-mcp.cjs', '--agent=codex'],
+    description: 'ابزارها، اسناد فنی، و پایپ‌لاین تسک‌ها برای محیط‌های توسعه OpenAI Codex و Cursor IDE',
+    enabled: true,
+    status: 'connected',
+  }
 ];
 
 export const INITIAL_STATE: AppState = {
@@ -545,7 +583,6 @@ export const INITIAL_STATE: AppState = {
   focusSessions: [],
   books: INITIAL_BOOKS,
   goals: INITIAL_GOALS,
-  mindMaps: INITIAL_MINDMAPS,
   notes: INITIAL_NOTES,
   financeTransactions: [],
   assets: [],
@@ -553,6 +590,7 @@ export const INITIAL_STATE: AppState = {
   crmCustomers: DEFAULT_CRM_CUSTOMERS,
   crmOrders: DEFAULT_CRM_ORDERS,
   docs: DEFAULT_DOCS,
+  mcpServers: DEFAULT_MCP_SERVERS,
   dashboardWidgets: DEFAULT_DASHBOARD_WIDGETS,
   settings: {
     theme: 'dark',
@@ -576,6 +614,32 @@ export function loadSavedState(): AppState {
 
 function loadSavedStateRaw(): AppState {
   try {
+    const isLayoutV6 = localStorage.getItem('pensiv_dashboard_layout_v6');
+    if (!isLayoutV6) {
+      localStorage.setItem('pensiv_dashboard_layout_v6', 'true');
+      const saved = localStorage.getItem('pensiv_app_state');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          parsed.dashboardWidgets = DEFAULT_DASHBOARD_WIDGETS;
+          localStorage.setItem('pensiv_app_state', JSON.stringify(parsed));
+        } catch {}
+      }
+    }
+
+    const isMcpV4 = localStorage.getItem('pensiv_mcp_defaults_v4');
+    if (!isMcpV4) {
+      localStorage.setItem('pensiv_mcp_defaults_v4', 'true');
+      const saved = localStorage.getItem('pensiv_app_state');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          parsed.mcpServers = DEFAULT_MCP_SERVERS;
+          localStorage.setItem('pensiv_app_state', JSON.stringify(parsed));
+        } catch {}
+      }
+    }
+
     const isCleared = localStorage.getItem('pensiv_app_cleared_v4');
     if (!isCleared) {
       localStorage.setItem('pensiv_app_cleared_v4', 'true');
@@ -603,12 +667,18 @@ function loadSavedStateRaw(): AppState {
     const saved = localStorage.getItem('pensiv_app_state');
     if (saved) {
       const parsed = JSON.parse(saved);
+      let tracks = Array.isArray(parsed.tracks) ? parsed.tracks : DEFAULT_TRACKS;
+      // Filter out legacy soundhelix demo tracks
+      tracks = tracks.filter((t: any) => !t.url || !t.url.includes('soundhelix.com'));
+      if (tracks.length === 0) {
+        tracks = DEFAULT_TRACKS;
+      }
       return {
         ...INITIAL_STATE,
         ...parsed,
+        tracks,
         books: parsed.books || [],
         goals: parsed.goals || [],
-        mindMaps: parsed.mindMaps || [],
         notes: parsed.notes || [],
         financeTransactions: parsed.financeTransactions || [],
         assets: parsed.assets || [],
@@ -616,6 +686,7 @@ function loadSavedStateRaw(): AppState {
         crmCustomers: parsed.crmCustomers || DEFAULT_CRM_CUSTOMERS,
         crmOrders: parsed.crmOrders || DEFAULT_CRM_ORDERS,
         docs: parsed.docs || DEFAULT_DOCS,
+        mcpServers: parsed.mcpServers && parsed.mcpServers.length > 0 ? parsed.mcpServers : DEFAULT_MCP_SERVERS,
         dashboardWidgets: parsed.dashboardWidgets || DEFAULT_DASHBOARD_WIDGETS,
         settings: { ...INITIAL_STATE.settings, ...(parsed.settings || {}) }
       };
@@ -702,8 +773,8 @@ export function isEventCompleted(event: PlannerEvent, targetDateStr?: string): b
   return isEventCompletedOnDate(event, getTodayStr());
 }
 
-// Get all overdue events scheduled or occurring before a reference date (e.g. today or selected date)
-export function getOverdueEvents(events: PlannerEvent[], referenceDateStr: string, maxDaysLookback: number = 30): PlannerEvent[] {
+// Get all overdue events scheduled before a reference date (e.g. today or selected date)
+export function getOverdueEvents(events: PlannerEvent[], referenceDateStr: string, _maxDaysLookback: number = 30): PlannerEvent[] {
   if (!events || !referenceDateStr) return [];
   const overdue: PlannerEvent[] = [];
 
@@ -712,41 +783,16 @@ export function getOverdueEvents(events: PlannerEvent[], referenceDateStr: strin
 
     const isRecurring = Boolean(event.recurring && event.recurring !== 'none');
 
-    if (!isRecurring) {
-      // Non-recurring event: scheduled for a date strictly before reference date
-      if (event.date < referenceDateStr) {
-        const isDone = isEventCompletedOnDate(event, event.date) || event.completed;
-        if (!isDone) {
-          overdue.push(event);
-        }
-      }
-    } else {
-      // Recurring event: check past dates that it was supposed to occur
-      const refDateObj = new Date(referenceDateStr + 'T00:00:00');
-      if (isNaN(refDateObj.getTime())) continue;
+    // Recurring events are recurring habits/routines for active/current dates, NOT overdue debt
+    if (isRecurring) {
+      continue;
+    }
 
-      for (let daysAgo = 1; daysAgo <= maxDaysLookback; daysAgo++) {
-        const curDateObj = new Date(refDateObj);
-        curDateObj.setDate(curDateObj.getDate() - daysAgo);
-
-        const y = curDateObj.getFullYear();
-        const m = String(curDateObj.getMonth() + 1).padStart(2, '0');
-        const d = String(curDateObj.getDate()).padStart(2, '0');
-        const curDateStr = `${y}-${m}-${d}`;
-
-        // Don't look back before the recurring event's creation/start date
-        if (curDateStr < event.date) {
-          break;
-        }
-
-        if (isEventOccurringOnDate(event, curDateStr)) {
-          if (!isEventCompletedOnDate(event, curDateStr)) {
-            overdue.push({
-              ...event,
-              date: curDateStr
-            });
-          }
-        }
+    // Non-recurring event: scheduled for a date strictly before reference date
+    if (event.date < referenceDateStr) {
+      const isDone = isEventCompletedOnDate(event, event.date) || event.completed;
+      if (!isDone) {
+        overdue.push(event);
       }
     }
   }

@@ -8,12 +8,12 @@ import {
   Sparkles, Flame, Calendar, Clock, Smile, BookOpen, Music, 
   Settings as SettingsIcon, Brain, LayoutDashboard, Menu, X, 
   Sun, Moon, ShieldAlert, ChevronLeft, ChevronRight, BookMarked,
-  Target, Network, StickyNote, Wallet, Bell, Lock, Briefcase, CheckSquare, FileText, Cpu
+  Target, StickyNote, Wallet, Bell, Lock, Briefcase, CheckSquare, FileText, Cpu
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   AppState, Habit, Journal, Track, PlannerEvent, FocusSession, 
-  Settings, Book, Goal, MindMap, Note, FinanceTransaction, AssetItem, BudgetLimit, LoanItem,
+  Settings, Book, Goal, Note, FinanceTransaction, AssetItem, BudgetLimit, LoanItem,
   CRMCustomer, CRMOrder, DocFileItem, DashboardWidgetConfig
 } from './types';
 import { loadSavedState, saveStateToStorage, DEFAULT_TRACKS, getTodayStr, migrateAndStripLegacyApiKey } from './utils';
@@ -34,7 +34,6 @@ import SettingsComponent from './components/Settings';
 import MCPManager from './components/MCPManager';
 import BooksComponent from './components/Books';
 import GoalsComponent from './components/Goals';
-import MindMapComponent from './components/MindMap';
 import NotesComponent from './components/Notes';
 import { 
   fetchLatestDirectoryBackup, 
@@ -153,8 +152,11 @@ export default function App() {
   useEffect(() => {
     if (!audioRef.current) return;
     if (currentTrack) {
-      if (audioRef.current.src !== currentTrack.url) {
-        audioRef.current.src = currentTrack.url;
+      const resolvedTarget = currentTrack.url.startsWith('/') 
+        ? window.location.origin + currentTrack.url 
+        : currentTrack.url;
+      if (audioRef.current.src !== resolvedTarget) {
+        audioRef.current.src = resolvedTarget;
       }
       if (isPlaying) {
         audioRef.current.play().catch(e => {
@@ -385,8 +387,8 @@ export default function App() {
       ...prev,
       events: prev.events.map(e => {
         if (e.id === eventId) {
-          const targetDate = onDate || e.date || getTodayStr();
-          const isRecurring = e.recurring && e.recurring !== 'none';
+          const isRecurring = Boolean(e.recurring && e.recurring !== 'none');
+          const targetDate = onDate || (isRecurring ? getTodayStr() : (e.date || getTodayStr()));
           if (isRecurring) {
             const completedDates = e.completedDates || [];
             const isCompletedThisDate = completedDates.includes(targetDate) || (e.date === targetDate && e.completed);
@@ -396,7 +398,7 @@ export default function App() {
             return {
               ...e,
               completedDates: nextCompletedDates,
-              completed: targetDate === e.date ? !isCompletedThisDate : e.completed
+              completed: nextCompletedDates.includes(getTodayStr())
             };
           } else {
             const nextCompleted = !e.completed;
@@ -511,9 +513,9 @@ export default function App() {
   }, []);
 
   // Add custom player track
-  const handleAddTrack = (title: string, artist: string, url: string, coverUrl: string, isOffline?: boolean) => {
+  const handleAddTrack = (title: string, artist: string, url: string, coverUrl: string, isOffline?: boolean, customId?: string) => {
     const newTrack: Track = {
-      id: 't_' + Date.now(),
+      id: customId || ('t_' + Date.now()),
       title,
       artist,
       url,
@@ -522,8 +524,20 @@ export default function App() {
     };
     setState(prev => ({
       ...prev,
-      tracks: [...prev.tracks, newTrack]
+      tracks: [...(prev.tracks || []).filter(t => t.id !== newTrack.id), newTrack]
     }));
+  };
+
+  const handleAddBatchTracks = (newTracks: Track[]) => {
+    setState(prev => {
+      const existingIds = new Set((prev.tracks || []).map(t => t.id));
+      const existingUrls = new Set((prev.tracks || []).map(t => t.url));
+      const toAdd = newTracks.filter(t => !existingIds.has(t.id) && !existingUrls.has(t.url));
+      return {
+        ...prev,
+        tracks: [...(prev.tracks || []), ...toAdd]
+      };
+    });
   };
 
   const handleDeleteTrack = (trackId: string) => {
@@ -616,32 +630,6 @@ export default function App() {
           progress
         };
       })
-    }));
-  };
-
-  // MindMap handlers
-  const handleAddMindMap = (mapData: Omit<MindMap, 'id' | 'createdAt' | 'updatedAt'>) => {
-    const now = new Date().toISOString().split('T')[0];
-    const newMap: MindMap = {
-      ...mapData,
-      id: 'mm_' + Date.now(),
-      createdAt: now,
-      updatedAt: now
-    };
-    setState(prev => ({ ...prev, mindMaps: [newMap, ...(prev.mindMaps || [])] }));
-  };
-
-  const handleUpdateMindMap = (updatedMap: MindMap) => {
-    setState(prev => ({
-      ...prev,
-      mindMaps: (prev.mindMaps || []).map(m => m.id === updatedMap.id ? updatedMap : m)
-    }));
-  };
-
-  const handleDeleteMindMap = (id: string) => {
-    setState(prev => ({
-      ...prev,
-      mindMaps: (prev.mindMaps || []).filter(m => m.id !== id)
     }));
   };
 
@@ -999,15 +987,6 @@ export default function App() {
             onDeleteGoal={handleDeleteGoal}
           />
         );
-      case 'mindmap':
-        return (
-          <MindMapComponent
-            mindMaps={state.mindMaps || []}
-            onAddMindMap={handleAddMindMap}
-            onUpdateMindMap={handleUpdateMindMap}
-            onDeleteMindMap={handleDeleteMindMap}
-          />
-        );
       case 'docs':
         return (
           <DocsManager
@@ -1037,6 +1016,7 @@ export default function App() {
             onNextTrack={handleNextTrack}
             onPrevTrack={handlePrevTrack}
             onAddTrack={handleAddTrack}
+            onAddBatchTracks={handleAddBatchTracks}
             onDeleteTrack={handleDeleteTrack}
           />
         );
@@ -1073,7 +1053,6 @@ export default function App() {
     { id: 'books', moduleId: 'books', label: 'کتاب‌ها', icon: BookMarked },
     { id: 'goals', moduleId: 'goals', label: 'هدف‌ها', icon: Target },
     { id: 'notes', moduleId: 'notes', label: 'نوت‌ها', icon: StickyNote },
-    { id: 'mindmap', moduleId: 'mindmaps', label: 'طراحی مایند مپ و بوم', icon: Network },
     { id: 'docs', moduleId: 'docs', label: 'جزوه‌نویسی و اسناد', icon: FileText },
     { id: 'focus', moduleId: 'focus', label: 'تایمر تمرکز', icon: Brain },
     { id: 'music', moduleId: 'player', label: 'آهنگ‌های من', icon: Music },

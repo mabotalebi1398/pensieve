@@ -32,13 +32,23 @@ export default function DocsManager({
   const initialFile = docs.find(d => d.type === 'file') || docs[0];
   const [selectedDocId, setSelectedDocId] = useState<string>(initialFile?.id || '');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
+    // Folders start collapsed by default
     docs.filter(d => d.type === 'folder').forEach(f => {
-      init[f.id] = true;
+      init[f.id] = false;
     });
     return init;
   });
+
+  const toggleAllFolders = (expand: boolean) => {
+    const updated: Record<string, boolean> = {};
+    docs.filter(d => d.type === 'folder').forEach(f => {
+      updated[f.id] = expand;
+    });
+    setExpandedFolders(updated);
+  };
 
   // Modal states
   const [isNewItemModalOpen, setIsNewItemModalOpen] = useState(false);
@@ -67,6 +77,9 @@ export default function DocsManager({
   }, [selectedDocId]);
 
   const formatDoc = (cmd: string, val: string | undefined = undefined) => {
+    if (editorRef.current) {
+      editorRef.current.focus();
+    }
     document.execCommand(cmd, false, val);
     handleEditorChange();
   };
@@ -114,6 +127,10 @@ export default function DocsManager({
         ? `<h2>${escapeHtml(newItemName.trim())}</h2><p>شروع به نوشتن متن و یادداشت‌های جزوه کنید...</p>` 
         : undefined
     });
+
+    if (newItemParentId) {
+      setExpandedFolders(prev => ({ ...prev, [newItemParentId]: true }));
+    }
 
     setNewItemName('');
     setIsNewItemModalOpen(false);
@@ -171,6 +188,9 @@ export default function DocsManager({
           }
           h1, h2, h3 { color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
           p { margin-bottom: 12px; font-size: 11pt; }
+          ul { list-style-type: disc !important; padding-right: 28px !important; margin: 12px 0 !important; }
+          ol { list-style-type: decimal !important; padding-right: 28px !important; margin: 12px 0 !important; }
+          li { margin: 6px 0 !important; display: list-item !important; }
           table { width: 100%; border-collapse: collapse; margin: 16px 0; }
           table, th, td { border: 1px solid #cbd5e1; }
           th, td { padding: 8px 12px; text-align: right; }
@@ -395,39 +415,83 @@ export default function DocsManager({
       {/* TWO COLUMN WORKSPACE */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* SIDEBAR: TREE */}
-        <div className="lg:col-span-4 xl:col-span-3 p-4 bg-[#12151c] border border-[#232733] rounded-2xl shadow-xl">
-          <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#21262d]">
-            <div className="text-xs font-bold text-[#f0f3f6] flex items-center gap-2">
-              <Folder className="w-4 h-4 text-[#58a6ff]" />
-              <span>پوشه‌ها و جزوات</span>
+        {!isSidebarCollapsed ? (
+          <div className="lg:col-span-4 xl:col-span-3 p-4 bg-[#12151c] border border-[#232733] rounded-2xl shadow-xl transition-all">
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#21262d]">
+              <div className="text-xs font-bold text-[#f0f3f6] flex items-center gap-2">
+                <Folder className="w-4 h-4 text-[#58a6ff]" />
+                <span>پوشه‌ها و جزوات</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => toggleAllFolders(!Object.values(expandedFolders).some(Boolean))}
+                  className="px-2 py-0.5 rounded text-[10.5px] font-bold bg-[#161b22] hover:bg-[#21262d] text-[#8b949e] hover:text-[#f0f3f6] border border-[#30363d] cursor-pointer transition-colors"
+                  title="باز / بستن همه پوشه‌ها"
+                >
+                  {Object.values(expandedFolders).some(Boolean) ? 'بستن همه' : 'باز کردن همه'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarCollapsed(true)}
+                  className="p-1 rounded text-[#8b949e] hover:text-[#f0f3f6] hover:bg-[#21262d] cursor-pointer"
+                  title="جمع کردن پنل پوشه‌ها"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1 max-h-[640px] overflow-y-auto custom-scrollbar">
+              {docs.length === 0 ? (
+                <div className="text-center py-10 text-xs text-[#8b949e]">
+                  هیچ فایلی ایجاد نشده است.
+                </div>
+              ) : (
+                renderTree(null)
+              )}
             </div>
           </div>
-
-          <div className="space-y-1 max-h-[640px] overflow-y-auto custom-scrollbar">
-            {docs.length === 0 ? (
-              <div className="text-center py-10 text-xs text-[#8b949e]">
-                هیچ فایلی ایجاد نشده است.
-              </div>
-            ) : (
-              renderTree(null)
-            )}
+        ) : (
+          <div className="lg:col-span-1 p-2 bg-[#12151c] border border-[#232733] rounded-2xl shadow-xl flex flex-col items-center justify-start py-4">
+            <button
+              type="button"
+              onClick={() => setIsSidebarCollapsed(false)}
+              className="p-2.5 bg-[#161b22] hover:bg-[#21262d] text-[#58a6ff] hover:text-white rounded-xl border border-[#30363d] cursor-pointer flex flex-col items-center gap-2 shadow-md transition-all active:scale-95"
+              title="باز کردن پنل پوشه‌ها و جزوات"
+            >
+              <Folder className="w-5 h-5 text-[#58a6ff]" />
+              <span className="text-[10px] [writing-mode:vertical-rl] font-bold tracking-wider">پوشه‌ها و جزوات</span>
+            </button>
           </div>
-        </div>
+        )}
 
         {/* MAIN: EDITOR */}
-        <div className="lg:col-span-8 xl:col-span-9 flex flex-col gap-4">
+        <div className={`${isSidebarCollapsed ? 'lg:col-span-11' : 'lg:col-span-8 xl:col-span-9'} flex flex-col gap-4 transition-all`}>
           {currentDoc && currentDoc.type === 'file' ? (
             <div className="bg-[#12151c] border border-[#232733] rounded-2xl overflow-hidden flex flex-col shadow-xl">
               {/* Document Title & Actions */}
               <div className="p-4 border-b border-[#21262d] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#161b22]">
-                <input
-                  type="text"
-                  value={docTitle}
-                  onChange={(e) => setDocTitle(e.target.value)}
-                  onBlur={handleTitleBlur}
-                  className="text-base font-bold bg-transparent border-0 text-[#f0f3f6] focus:outline-none flex-1"
-                  placeholder="عنوان سند..."
-                />
+                <div className="flex items-center gap-2 flex-1">
+                  {isSidebarCollapsed && (
+                    <button
+                      type="button"
+                      onClick={() => setIsSidebarCollapsed(false)}
+                      className="p-1.5 rounded-lg bg-[#21262d] hover:bg-[#30363d] text-[#58a6ff] border border-[#30363d] cursor-pointer shrink-0"
+                      title="نمایش پنل پوشه‌ها"
+                    >
+                      <Folder className="w-4 h-4" />
+                    </button>
+                  )}
+                  <input
+                    type="text"
+                    value={docTitle}
+                    onChange={(e) => setDocTitle(e.target.value)}
+                    onBlur={handleTitleBlur}
+                    className="text-base font-bold bg-transparent border-0 text-[#f0f3f6] focus:outline-none flex-1"
+                    placeholder="عنوان سند..."
+                  />
+                </div>
 
                 <div className="flex items-center gap-2 justify-end">
                   <span className="text-[11px] text-[#8b949e] font-mono px-2 py-0.5 rounded bg-[#0d1117] border border-[#21262d]">
@@ -473,6 +537,7 @@ export default function DocsManager({
                 {/* Basic Format */}
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => formatDoc('bold')}
                   className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="ضخیم (Bold)"
@@ -481,6 +546,7 @@ export default function DocsManager({
                 </button>
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => formatDoc('italic')}
                   className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="مورب (Italic)"
@@ -489,6 +555,7 @@ export default function DocsManager({
                 </button>
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => formatDoc('underline')}
                   className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="خط زیرین (Underline)"
@@ -497,6 +564,7 @@ export default function DocsManager({
                 </button>
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => formatDoc('strikeThrough')}
                   className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="خط‌خورده"
@@ -509,6 +577,7 @@ export default function DocsManager({
                 {/* Alignment */}
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => formatDoc('justifyRight')}
                   className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="راست‌چین"
@@ -517,6 +586,7 @@ export default function DocsManager({
                 </button>
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => formatDoc('justifyCenter')}
                   className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="وسط‌چین"
@@ -525,6 +595,7 @@ export default function DocsManager({
                 </button>
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => formatDoc('justifyLeft')}
                   className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="چپ‌چین"
@@ -534,20 +605,22 @@ export default function DocsManager({
 
                 <div className="w-[1px] h-4 bg-[#30363d] mx-1" />
 
-                {/* Lists */}
+                {/* Lists - موردی (دایره‌ای) و شماره‌دار (عددی) */}
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => formatDoc('insertUnorderedList')}
-                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
-                  title="لیست نشانه‌دار"
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-[#58a6ff] hover:bg-[#1f6feb]/20 transition-colors cursor-pointer"
+                  title="لیست موردی / دایره‌ای (Bullets)"
                 >
                   <List className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => formatDoc('insertOrderedList')}
-                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
-                  title="لیست شماره‌دار"
+                  className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-[#58a6ff] hover:bg-[#1f6feb]/20 transition-colors cursor-pointer"
+                  title="لیست شماره‌دار / عددی (Numbers)"
                 >
                   <ListOrdered className="w-4 h-4" />
                 </button>
@@ -557,6 +630,7 @@ export default function DocsManager({
                 {/* TABLES & CALLOUTS & CODE */}
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => setIsTableModalOpen(true)}
                   className="p-1.5 rounded-lg bg-[#1f6feb]/20 text-[#58a6ff] hover:bg-[#1f6feb]/30 border border-[#1f6feb]/40 transition-colors cursor-pointer flex items-center gap-1 px-2"
                   title="افزودن جدول استاندارد"
@@ -567,6 +641,7 @@ export default function DocsManager({
 
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={handleInsertCodeBlock}
                   className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="بلوک کد (Code Block)"
@@ -576,6 +651,7 @@ export default function DocsManager({
 
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => handleInsertCallout('info')}
                   className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#58a6ff] hover:text-white transition-colors cursor-pointer"
                   title="کادر نکته کلیدی"
@@ -585,6 +661,7 @@ export default function DocsManager({
 
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => formatDoc('formatBlock', 'blockquote')}
                   className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="نقل قول"
@@ -594,6 +671,7 @@ export default function DocsManager({
 
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => formatDoc('insertHorizontalRule')}
                   className="p-1.5 rounded-lg hover:bg-[#21262d] text-[#c9d1d9] hover:text-white transition-colors cursor-pointer"
                   title="خط جداکننده افقی"
@@ -608,7 +686,7 @@ export default function DocsManager({
                   ref={editorRef}
                   contentEditable
                   onInput={handleEditorChange}
-                  className="outline-none min-h-[480px] max-w-none text-right font-sans text-sm leading-relaxed"
+                  className="pensiv-doc-editor outline-none min-h-[480px] max-w-none text-right font-sans text-sm leading-relaxed"
                   style={{ direction: 'rtl' }}
                 />
               </div>

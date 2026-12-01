@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld("pensivSecure", {
   setApiKey: (key) => ipcRenderer.invoke("pensiv:set-api-key", key),
   clearApiKey: () => ipcRenderer.invoke("pensiv:clear-api-key"),
   chooseBackupDir: () => ipcRenderer.invoke("pensiv:choose-backup-dir"),
+  chooseMusicDir: () => ipcRenderer.invoke("pensiv:choose-music-dir"),
   getPersistentState: () => ipcRenderer.invoke("pensiv:get-persistent-state"),
   setPersistentState: (jsonStr) => ipcRenderer.invoke("pensiv:set-persistent-state", jsonStr),
 });

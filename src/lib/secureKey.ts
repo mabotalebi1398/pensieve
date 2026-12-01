@@ -16,6 +16,7 @@ declare global {
       setApiKey: (key: string) => Promise<boolean>;
       clearApiKey: () => Promise<boolean>;
       chooseBackupDir: () => Promise<string | null>;
+      chooseMusicDir: () => Promise<string | null>;
       getPersistentState: () => Promise<string | null>;
       setPersistentState: (jsonStr: string) => Promise<boolean>;
     };
@@ -46,6 +47,16 @@ export async function chooseBackupDirNative(): Promise<string | null> {
   if (!window.pensivSecure?.chooseBackupDir) return null;
   try {
     return await window.pensivSecure.chooseBackupDir();
+  } catch {
+    return null;
+  }
+}
+
+/** Native OS music folder dialog (desktop app only). Resolves to the selected music directory path, or null. */
+export async function chooseMusicDirNative(): Promise<string | null> {
+  if (!window.pensivSecure?.chooseMusicDir) return null;
+  try {
+    return await window.pensivSecure.chooseMusicDir();
   } catch {
     return null;
   }

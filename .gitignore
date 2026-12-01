@@ -12,3 +12,8 @@ pensiv_backups/
 
 # AI Studio working files
 .aistudio/
+
+# Installers & binaries
+*.AppImage
+*.deb
+*.exe

@@ -196,6 +196,17 @@ ipcMain.handle("pensiv:choose-backup-dir", async (event) => {
   return result.filePaths[0];
 });
 
+ipcMain.handle("pensiv:choose-music-dir", async (event) => {
+  assertTrustedSender(event);
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "انتخاب پوشه موزیک / Choose music folder",
+    properties: ["openDirectory"],
+  });
+  if (result.canceled || !result.filePaths[0]) return null;
+  approveDir(result.filePaths[0]);
+  return result.filePaths[0];
+});
+
 // ---------------------------------------------------------------------------
 // session / webContents hardening
 // ---------------------------------------------------------------------------

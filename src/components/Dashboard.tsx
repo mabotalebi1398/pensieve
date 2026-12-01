@@ -79,6 +79,11 @@ export default function Dashboard({
   // Dashboard Customization / Edit Mode
   const [isEditingDashboard, setIsEditingDashboard] = useState(false);
   const [widgets, setWidgets] = useState<DashboardWidgetConfig[]>(() => {
+    if (typeof window !== 'undefined' && !localStorage.getItem('pensiv_dashboard_layout_v6')) {
+      localStorage.setItem('pensiv_dashboard_layout_v6', 'true');
+      if (onUpdateDashboardWidgets) onUpdateDashboardWidgets(DEFAULT_DASHBOARD_WIDGETS);
+      return DEFAULT_DASHBOARD_WIDGETS;
+    }
     const initial = state.dashboardWidgets && state.dashboardWidgets.length > 0
       ? state.dashboardWidgets
       : DEFAULT_DASHBOARD_WIDGETS;
@@ -177,7 +182,7 @@ export default function Dashboard({
       title: 'ساعت و تقویم زنده',
       category: 'زمان و برنامه‌ریزی',
       description: 'نمایش زمان دقیق، تاریخ شمسی و روزهای هفته',
-      defaultSize: '1x' as const,
+      defaultSize: 'half' as const,
       icon: Clock
     },
     {
@@ -185,7 +190,7 @@ export default function Dashboard({
       title: 'موزیک پلیر شخصی',
       category: 'تمرکز و ذهن',
       description: 'کنترل پخش موسیقی پس‌زمینه برای افزایش تمرکز',
-      defaultSize: '1x' as const,
+      defaultSize: 'half' as const,
       icon: Music
     },
     {
@@ -193,7 +198,7 @@ export default function Dashboard({
       title: 'برنامه‌ریزی هفتگی',
       category: 'زمان و برنامه‌ریزی',
       description: 'کارت‌های تسک روزهای هفته و کارهای معوقه',
-      defaultSize: 'full' as const,
+      defaultSize: '2x' as const,
       icon: Calendar
     },
     {
@@ -249,7 +254,7 @@ export default function Dashboard({
       title: 'اهداف و تارگت‌های کلیدی',
       category: 'رشد فردی',
       description: 'پیشرفت درصدی اهداف بلندمدت و مایلستون‌ها',
-      defaultSize: '1x' as const,
+      defaultSize: 'half' as const,
       icon: Sparkles
     },
     {
@@ -257,14 +262,15 @@ export default function Dashboard({
       title: 'اسناد و جزوات اخیر',
       category: 'ذهن و یادداشت‌ها',
       description: 'دسترسی سریع به آخرین فایل‌ها و جزوات مهم',
-      defaultSize: '1x' as const,
+      defaultSize: 'half' as const,
       icon: FileText
     }
   ], []);
 
   const updateWidgetSize = (widgetId: string) => {
-    const cycle: Record<'1x' | '2x' | 'full', '1x' | '2x' | 'full'> = {
-      '1x': '2x',
+    const cycle: Record<'1x' | 'half' | '2x' | 'full', '1x' | 'half' | '2x' | 'full'> = {
+      '1x': 'half',
+      'half': '2x',
       '2x': 'full',
       'full': '1x'
     };
@@ -273,7 +279,7 @@ export default function Dashboard({
     if (exists) {
       updated = widgets.map(w => {
         if (w.id === widgetId) {
-          const current = (w.size as '1x' | '2x' | 'full') || '1x';
+          const current = (w.size as '1x' | 'half' | '2x' | 'full') || '1x';
           return { ...w, size: cycle[current] || '1x' };
         }
         return w;
@@ -281,13 +287,13 @@ export default function Dashboard({
     } else {
       const def = ALL_AVAILABLE_WIDGETS.find(d => d.id === widgetId);
       const current = def?.defaultSize || '1x';
-      updated = [...widgets, { id: widgetId, title: def?.title || widgetId, visible: true, size: cycle[current] || '2x' }];
+      updated = [...widgets, { id: widgetId, title: def?.title || widgetId, visible: true, size: cycle[current] || 'half' }];
     }
     setWidgets(updated);
     if (onUpdateDashboardWidgets) onUpdateDashboardWidgets(updated);
   };
 
-  const handleSetWidgetSize = (widgetId: string, size: '1x' | '2x' | 'full') => {
+  const handleSetWidgetSize = (widgetId: string, size: '1x' | 'half' | '2x' | 'full') => {
     const existing = widgets.find(w => w.id === widgetId);
     let updated: DashboardWidgetConfig[];
     if (existing) {
@@ -356,11 +362,12 @@ export default function Dashboard({
     if (!w) return true;
     return w.visible;
   };
-  const getWidgetColSpan = (id: string, defaultSize: '1x' | '2x' | 'full' = '1x') => {
+  const getWidgetColSpan = (id: string, defaultSize: '1x' | 'half' | '2x' | 'full' = '1x') => {
     const w = widgets.find(item => item.id === id);
     const size = w?.size || defaultSize;
     if (size === 'full') return 'col-span-1 md:col-span-2 lg:col-span-12';
     if (size === '2x') return 'col-span-1 md:col-span-2 lg:col-span-8';
+    if (size === 'half') return 'col-span-1 md:col-span-1 lg:col-span-6';
     return 'col-span-1 md:col-span-1 lg:col-span-4';
   };
 
@@ -417,9 +424,9 @@ export default function Dashboard({
           type="button"
           onClick={() => updateWidgetSize(widgetId)}
           className="px-2 py-0.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-mono font-bold shadow-2xs cursor-pointer transition-transform hover:scale-105"
-          title={`تغییر اندازه کارت (اندازه فعلی: ${size === 'full' ? 'تمام عرض' : size === '2x' ? 'دو برابر' : 'عادی'})`}
+          title={`تغییر اندازه کارت (اندازه فعلی: ${size === 'full' ? 'تمام عرض' : size === '2x' ? 'دو سوم' : size === 'half' ? 'نصف عرض' : 'یک سوم'})`}
         >
-          {size === 'full' ? 'تمام' : size === '2x' ? '۲X' : '۱X'}
+          {size === 'full' ? 'تمام' : size === '2x' ? '۲/۳' : size === 'half' ? '۱/۲' : '۱/۳'}
         </button>
 
         {/* Delete / Hide button */}
@@ -730,7 +737,7 @@ export default function Dashboard({
     const isDragging = draggedWidgetId === id;
     const isOver = dragOverWidgetId === id && !isDragging;
 
-    const getWidgetWrapperProps = (domId?: string, defaultSize: '1x' | '2x' | 'full' = '1x') => ({
+    const getWidgetWrapperProps = (domId?: string, defaultSize: '1x' | 'half' | '2x' | 'full' = '1x') => ({
       id: domId,
       draggable: isEditingDashboard || dragHandleActiveId === id,
       onDragStart: (e: React.DragEvent) => handleDragStart(e, id),
@@ -748,7 +755,7 @@ export default function Dashboard({
     switch (id) {
       case 'clock':
         return (
-          <div key="clock" {...getWidgetWrapperProps('clock-widget-card', '1x')}>
+          <div key="clock" {...getWidgetWrapperProps('clock-widget-card', 'half')}>
             <div className="glass-card p-5 rounded-2xl flex flex-col justify-between border border-stone-200/60 dark:border-white/10 relative h-full">
               {renderCardEditToolbar('clock')}
               <div className="flex items-center justify-between">
@@ -779,7 +786,7 @@ export default function Dashboard({
 
       case 'player':
         return (
-          <div key="player" {...getWidgetWrapperProps('player-widget-card', '1x')}>
+          <div key="player" {...getWidgetWrapperProps('player-widget-card', 'half')}>
             <div className="glass-card p-5 rounded-2xl flex flex-col justify-between border border-stone-200/60 dark:border-white/10 relative overflow-hidden h-full">
               {renderCardEditToolbar('player')}
               {currentTrack && (
@@ -1025,7 +1032,7 @@ export default function Dashboard({
 
       case 'goals_tracker':
         return (
-          <div key="goals_tracker" {...getWidgetWrapperProps('goals-tracker-widget-card', '1x')}>
+          <div key="goals_tracker" {...getWidgetWrapperProps('goals-tracker-widget-card', 'half')}>
             <div className="glass-card p-5 rounded-2xl flex flex-col justify-between border border-stone-200/60 dark:border-white/10 relative h-full">
               {renderCardEditToolbar('goals_tracker')}
               <div className="flex items-center justify-between">
@@ -1072,7 +1079,7 @@ export default function Dashboard({
 
       case 'docs_recent':
         return (
-          <div key="docs_recent" {...getWidgetWrapperProps('docs-recent-widget-card', '1x')}>
+          <div key="docs_recent" {...getWidgetWrapperProps('docs-recent-widget-card', 'half')}>
             <div className="glass-card p-5 rounded-2xl flex flex-col justify-between border border-stone-200/60 dark:border-white/10 relative h-full">
               {renderCardEditToolbar('docs_recent')}
               <div className="flex items-center justify-between">
@@ -1115,7 +1122,7 @@ export default function Dashboard({
 
       case 'weekly_planner':
         return (
-          <div key="weekly_planner" {...getWidgetWrapperProps('weekly-planner-preview-card', 'full')}>
+          <div key="weekly_planner" {...getWidgetWrapperProps('weekly-planner-preview-card', '2x')}>
             <div className="glass-card p-5 rounded-2xl flex flex-col justify-between relative group h-full">
               {renderCardEditToolbar('weekly_planner')}
               <div>
@@ -2102,7 +2109,7 @@ export default function Dashboard({
                           {isVisible ? (
                             <div className="flex items-center gap-1">
                               <span className="text-3xs text-stone-500 dark:text-stone-400 ml-1">اندازه:</span>
-                              {(['1x', '2x', 'full'] as const).map(sz => (
+                              {(['1x', 'half', '2x', 'full'] as const).map(sz => (
                                 <button
                                   key={sz}
                                   onClick={() => handleSetWidgetSize(wDef.id, sz)}
@@ -2112,7 +2119,7 @@ export default function Dashboard({
                                       : 'bg-stone-200/70 dark:bg-white/10 text-stone-600 dark:text-stone-300 hover:bg-stone-300/70'
                                   }`}
                                 >
-                                  {sz === 'full' ? 'تمام' : sz}
+                                  {sz === 'full' ? 'تمام' : sz === '2x' ? '۲/۳' : sz === 'half' ? '۱/۲' : '۱/۳'}
                                 </button>
                               ))}
                             </div>

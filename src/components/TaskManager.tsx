@@ -8,10 +8,10 @@ import {
   CheckSquare, Plus, Search, Filter, Calendar, Clock, 
   Target, AlertTriangle, CheckCircle2, Circle, ArrowLeft, ArrowRight,
   Trash2, ChevronDown, Flag, Layers, Flame, Tag, CheckCheck,
-  Briefcase, User, Heart, BookOpen, LayoutGrid
+  Briefcase, User, Heart, BookOpen, LayoutGrid, Repeat
 } from 'lucide-react';
 import { AppState, PlannerEvent, Goal } from '../types';
-import { getTodayStr, isEventCompletedOnDate, isEventCompleted, convertToPersianDate } from '../utils';
+import { getTodayStr, isEventOccurringOnDate, isEventCompletedOnDate, isEventCompleted, convertToPersianDate } from '../utils';
 
 interface TaskManagerProps {
   state: AppState;
@@ -52,24 +52,30 @@ export default function TaskManager({
       return matchSearch && matchCat;
     };
 
-    // 1. Overdue: Single events where date < todayStr and not completed
+    // 1. Overdue: Single (non-recurring) events where date < todayStr and not completed
     const overdueEvents = events.filter(e => {
+      const isRecurring = Boolean(e.recurring && e.recurring !== 'none');
+      if (isRecurring) return false; // Recurring tasks are scheduled routines, not overdue debt
       if (e.date >= todayStr) return false;
-      const done = isEventCompleted(e);
+      const done = isEventCompletedOnDate(e, e.date) || e.completed;
       return !done && filterFn(e.title, e.category);
     });
 
     // 2. Today: Scheduled for today and not completed
     const todayEvents = events.filter(e => {
-      const isToday = e.date === todayStr || e.recurring === 'daily';
+      const occursToday = isEventOccurringOnDate(e, todayStr);
       const done = isEventCompletedOnDate(e, todayStr);
-      return isToday && !done && filterFn(e.title, e.category);
+      return occursToday && !done && filterFn(e.title, e.category);
     });
 
     // 3. In Progress / Goal Milestones & Future:
     // Future planner tasks (date > todayStr) OR active goal milestones
     const futureEvents = events.filter(e => {
-      return e.date > todayStr && !isEventCompleted(e) && filterFn(e.title, e.category);
+      const isRecurring = Boolean(e.recurring && e.recurring !== 'none');
+      if (isRecurring) {
+        return e.date > todayStr && filterFn(e.title, e.category);
+      }
+      return e.date > todayStr && !isEventCompleted(e, e.date) && filterFn(e.title, e.category);
     });
 
     const activeMilestones: {
@@ -98,9 +104,13 @@ export default function TaskManager({
       }
     });
 
-    // 4. Completed: Completed today or completed non-recurring
+    // 4. Completed: Completed today (for recurring & today's events) or completed non-recurring
     const completedEvents = events.filter(e => {
-      const done = isEventCompletedOnDate(e, todayStr) || isEventCompleted(e);
+      const isRecurring = Boolean(e.recurring && e.recurring !== 'none');
+      if (isRecurring) {
+        return isEventOccurringOnDate(e, todayStr) && isEventCompletedOnDate(e, todayStr) && filterFn(e.title, e.category);
+      }
+      const done = isEventCompleted(e, e.date);
       return done && filterFn(e.title, e.category);
     });
 
@@ -335,8 +345,11 @@ export default function TaskManager({
                       <div className="flex items-center gap-2 mt-1.5 text-[10px] text-stone-500 dark:text-stone-400 font-mono">
                         <span>ساعت: {event.startTime}</span>
                         {event.recurring && event.recurring !== 'none' && (
-                          <span className="px-1 py-0.5 rounded bg-indigo-500/10 text-indigo-500 font-bold">
-                            تکرار روزانه
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-500 font-bold text-[10px] flex items-center gap-1">
+                            <Repeat className="w-3 h-3" />
+                            {event.recurring === 'daily' && 'تکرار روزانه'}
+                            {event.recurring === 'weekly' && 'تکرار هفتگی'}
+                            {event.recurring === 'monthly' && 'تکرار ماهانه'}
                           </span>
                         )}
                       </div>
@@ -441,30 +454,40 @@ export default function TaskManager({
                 هنوز تسکی تکمیل نشده است
               </div>
             ) : (
-              lanes.completed.map(event => (
-                <div
-                  key={event.id}
-                  className="p-3 rounded-xl bg-white/40 dark:bg-white/5 border border-stone-200/50 dark:border-white/5 opacity-70 hover:opacity-100 transition-opacity"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <button
-                      onClick={() => onToggleEvent(event.id, event.date)}
-                      className="mt-0.5 text-emerald-500 hover:text-stone-400 transition-colors shrink-0 cursor-pointer"
-                      title="بازگردانی به حالت انجام نشده"
-                    >
-                      <CheckCircle2 className="w-4 h-4 fill-emerald-500/20" />
-                    </button>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-xs font-bold text-stone-500 line-through">
-                        {event.title}
-                      </div>
-                      <div className="text-[10px] text-stone-400 mt-1 font-mono">
-                        {convertToPersianDate(event.date)}
+              lanes.completed.map(event => {
+                const isRecurring = Boolean(event.recurring && event.recurring !== 'none');
+                return (
+                  <div
+                    key={event.id}
+                    className="p-3 rounded-xl bg-white/40 dark:bg-white/5 border border-stone-200/50 dark:border-white/5 opacity-70 hover:opacity-100 transition-opacity"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <button
+                        onClick={() => onToggleEvent(event.id, isRecurring ? todayStr : event.date)}
+                        className="mt-0.5 text-emerald-500 hover:text-stone-400 transition-colors shrink-0 cursor-pointer"
+                        title="بازگردانی به حالت انجام نشده"
+                      >
+                        <CheckCircle2 className="w-4 h-4 fill-emerald-500/20" />
+                      </button>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-xs font-bold text-stone-500 line-through">
+                          {event.title}
+                        </div>
+                        <div className="flex items-center gap-2 mt-1 text-[10px] text-stone-400 font-mono">
+                          <span>انجام‌شده</span>
+                          <span>•</span>
+                          <span>{isRecurring ? 'امروز' : convertToPersianDate(event.date)}</span>
+                          {isRecurring && (
+                            <span className="text-emerald-500 font-bold">
+                              ({event.recurring === 'daily' ? 'روزانه' : event.recurring === 'weekly' ? 'هفتگی' : 'ماهانه'})
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

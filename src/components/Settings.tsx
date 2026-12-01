@@ -10,7 +10,7 @@ import {
   Check, Palette, Bell, Moon, ShieldCheck,
   Folder, HardDrive, ToggleLeft, ToggleRight,
   Flame, BookOpen, Calendar, CheckSquare, Brain,
-  BookMarked, Target, Network, FileText, Wallet,
+  BookMarked, Target, FileText, Wallet,
   Briefcase, Music, Cpu, Sparkles, Monitor
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -44,7 +44,6 @@ export const MODULE_ITEMS: { id: AppModuleId; label: string; icon: any; desc: st
   { id: 'focus', label: 'تایمر تمرکز (Pomodoro)', icon: Brain, desc: 'جلسات کار عمیق با تکنیک پومودورو و صدای زنگ' },
   { id: 'books', label: 'کتاب‌ها', icon: BookMarked, desc: 'ثبت پیشرفت مطالعه کتاب‌ها و یادداشت‌های کلیدی' },
   { id: 'goals', label: 'هدف‌ها', icon: Target, desc: 'تعیین اهداف کلان و گام‌های کوچک پیشرفت' },
-  { id: 'mindmaps', label: 'مایند مپ و بوم اتصال', icon: Network, desc: 'نقشه ذهنی، اتصال گره‌ها و سازماندهی ایده‌ها' },
   { id: 'docs', label: 'جزوه‌نویسی و اسناد', icon: FileText, desc: 'ویرایشگر متنی غنی به همراه جداول، فونت و استایل' },
   { id: 'finance', label: 'سرمایه و مالی', icon: Wallet, desc: 'مدیریت درآمد، هزینه، دارایی‌ها و اقساط' },
   { id: 'crm', label: 'مدیریت مشتریان و سفارش‌ها', icon: Briefcase, desc: 'سیستم سبک مدیریت مشتریان و پیگیری سفارش‌ها' },
