@@ -184,13 +184,28 @@ async function startServer() {
   // ==========================================================================
 
   function getLatestStateForMCP(): any {
-    const candidatePaths = [
+    const candidatePaths: string[] = [];
+    if (process.env.PENSIV_STATE_FILE) {
+      candidatePaths.push(process.env.PENSIV_STATE_FILE);
+    }
+    try {
+      const approved = JSON.parse(process.env.PENSIV_BACKUP_DIRS || "[]");
+      if (Array.isArray(approved)) {
+        for (const dir of [...approved].reverse()) {
+          if (typeof dir === "string" && dir) {
+            candidatePaths.push(path.join(dir, "pensiv_latest_backup.json"));
+          }
+        }
+      }
+    } catch {}
+    candidatePaths.push(
+      path.join(HOME_DIR, "Pensiv Backup", "pensiv_latest_backup.json"),
       path.join(HOME_DIR, "Pensiv", "backups", "pensiv_latest_backup.json"),
       path.join(process.cwd(), "pensiv_backups", "pensiv_latest_backup.json"),
       path.join(process.cwd(), "pensiv_state.json"),
-    ];
+    );
     for (const p of candidatePaths) {
-      if (fs.existsSync(p)) {
+      if (p && fs.existsSync(p)) {
         try {
           const raw = fs.readFileSync(p, "utf-8");
           const parsed = JSON.parse(raw);
@@ -213,7 +228,26 @@ async function startServer() {
 
   function saveStateForMCP(updatedState: any): boolean {
     try {
-      const targetDir = path.join(HOME_DIR, "Pensiv", "backups");
+      // 1. Update live Electron persistent state if running inside desktop app
+      if (process.env.PENSIV_STATE_FILE) {
+        fs.mkdirSync(path.dirname(process.env.PENSIV_STATE_FILE), { recursive: true });
+        fs.writeFileSync(process.env.PENSIV_STATE_FILE, JSON.stringify(updatedState), { encoding: "utf-8", mode: 0o600 });
+        if (typeof (globalThis as any).__pensivNotifyMcpStateUpdated === "function") {
+          (globalThis as any).__pensivNotifyMcpStateUpdated();
+        }
+      }
+
+      // 2. Also update approved backup dir (if configured) or default ~/Pensiv/backups
+      let targetDir = path.join(HOME_DIR, "Pensiv", "backups");
+      try {
+        const approved = JSON.parse(process.env.PENSIV_BACKUP_DIRS || "[]");
+        if (Array.isArray(approved) && approved.length > 0) {
+          const lastDir = approved[approved.length - 1];
+          if (typeof lastDir === "string" && lastDir && fs.existsSync(lastDir)) {
+            targetDir = lastDir;
+          }
+        }
+      } catch {}
       if (!fs.existsSync(targetDir)) {
         fs.mkdirSync(targetDir, { recursive: true });
       }
@@ -342,7 +376,15 @@ async function startServer() {
   // Dynamic environment endpoint: provides system-tailored MCP configuration
   app.get("/api/mcp/info", (req, res) => {
     const cwd = process.cwd();
-    const scriptPath = path.join(cwd, "scripts", "pensiv-mcp.cjs");
+    const packagedScript = process.resourcesPath
+      ? path.join(process.resourcesPath, "scripts", "pensiv-mcp.cjs")
+      : "";
+    const repoScript = path.join(__dirname, "..", "scripts", "pensiv-mcp.cjs");
+    const cwdScript = path.join(cwd, "scripts", "pensiv-mcp.cjs");
+    const scriptPath =
+      (packagedScript && fs.existsSync(packagedScript) && packagedScript) ||
+      (fs.existsSync(repoScript) && repoScript) ||
+      cwdScript;
     const port = PORT;
     const origin = `http://127.0.0.1:${port}`;
     res.json({

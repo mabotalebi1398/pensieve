@@ -8,8 +8,9 @@ import {
   CheckSquare, Plus, Search, Filter, Calendar, Clock, 
   Target, AlertTriangle, CheckCircle2, Circle, ArrowLeft, ArrowRight,
   Trash2, ChevronDown, Flag, Layers, Flame, Tag, CheckCheck,
-  Briefcase, User, Heart, BookOpen, LayoutGrid, Repeat
+  Briefcase, User, Heart, BookOpen, LayoutGrid, Repeat, ExternalLink
 } from 'lucide-react';
+import { openTaskWidgetNative } from '../lib/secureKey';
 import { AppState, PlannerEvent, Goal } from '../types';
 import { getTodayStr, isEventOccurringOnDate, isEventCompletedOnDate, isEventCompleted, convertToPersianDate } from '../utils';
 
@@ -162,13 +163,25 @@ export default function TaskManager({
             </p>
           </div>
 
-          <button
-            onClick={() => setIsAddTaskOpen(true)}
-            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md active:scale-95 transition-all"
-          >
-            <Plus className="w-4 h-4" />
-            <span>تسک جدید</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {typeof window !== 'undefined' && window.pensivSecure?.openTaskWidget && (
+              <button
+                onClick={() => openTaskWidgetNative()}
+                className="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 dark:bg-white/10 dark:hover:bg-white/15 text-stone-700 dark:text-stone-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                title="باز کردن ویجت شناور تسک‌ها روی دسکتاپ"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>ویجت دسکتاپ</span>
+              </button>
+            )}
+            <button
+              onClick={() => setIsAddTaskOpen(true)}
+              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md active:scale-95 transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              <span>تسک جدید</span>
+            </button>
+          </div>
         </div>
 
         {/* 4 Summary Stats */}

@@ -38,9 +38,16 @@
       "electron.cjs",
       "preload.cjs",
       "dist/**/*",
+      "scripts/pensiv-mcp.cjs",
       "build-resources/icon.png",
       "package.json",
       "!**/*.map"
+    ],
+    "extraResources": [
+      {
+        "from": "scripts/pensiv-mcp.cjs",
+        "to": "scripts/pensiv-mcp.cjs"
+      }
     ],
     "directories": {
       "output": "dist-installer"

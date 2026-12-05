@@ -16,7 +16,7 @@
  *  5. Locks down navigation, popups, <webview>, permissions and IPC senders.
  */
 
-const { app, BrowserWindow, ipcMain, safeStorage, shell, session, dialog } = require("electron");
+const { app, BrowserWindow, ipcMain, safeStorage, shell, session, dialog, Tray, Menu, nativeImage } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const http = require("http");
@@ -34,6 +34,9 @@ const DIRS_FILE = path.join(app.getPath("userData"), "approved-backup-dirs.json"
 const STATE_FILE = path.join(app.getPath("userData"), "pensiv-app-state.json");
 
 let mainWindow = null;
+let widgetWindow = null;
+let tray = null;
+let isQuitting = false;
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -136,18 +139,59 @@ ipcMain.handle("pensiv:get-persistent-state", (event) => {
   return null;
 });
 
+function broadcastStateUpdated(excludeWebContentsId = null) {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed() && win.webContents.id !== excludeWebContentsId) {
+      win.webContents.send("pensiv:state-updated");
+    }
+  }
+}
+
 ipcMain.handle("pensiv:set-persistent-state", (event, jsonString) => {
   assertTrustedSender(event);
   try {
     if (typeof jsonString === "string") {
       fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
       fs.writeFileSync(STATE_FILE, jsonString, { mode: 0o600 });
+      broadcastStateUpdated(event.sender.id);
       return true;
     }
   } catch (e) {
     console.error("Error writing persistent state:", e);
   }
   return false;
+});
+
+ipcMain.handle("pensiv:open-task-widget", (event) => {
+  assertTrustedSender(event);
+  createOrFocusWidgetWindow();
+  return true;
+});
+
+ipcMain.handle("pensiv:close-task-widget", (event) => {
+  assertTrustedSender(event);
+  if (widgetWindow && !widgetWindow.isDestroyed()) widgetWindow.close();
+  return true;
+});
+
+ipcMain.handle("pensiv:toggle-widget-pin", (event) => {
+  assertTrustedSender(event);
+  if (!widgetWindow || widgetWindow.isDestroyed()) return false;
+  const next = !widgetWindow.isAlwaysOnTop();
+  widgetWindow.setAlwaysOnTop(next);
+  return next;
+});
+
+ipcMain.handle("pensiv:open-main-app", (event) => {
+  assertTrustedSender(event);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  } else {
+    createWindow();
+  }
+  return true;
 });
 
 // ---------------------------------------------------------------------------
@@ -289,6 +333,8 @@ async function waitForOurServer(timeoutMs = 10000) {
 function startServer() {
   process.env.PENSIV_PORT = String(PORT);
   process.env.PENSIV_LOCAL_TOKEN = LOCAL_TOKEN;
+  process.env.PENSIV_STATE_FILE = STATE_FILE;
+  globalThis.__pensivNotifyMcpStateUpdated = () => broadcastStateUpdated();
   // Same Node runtime as Electron — no separate process. The module calls app.listen() itself.
   require(path.join(__dirname, "dist", "server.cjs"));
 }
@@ -331,6 +377,90 @@ function createWindow() {
   });
 }
 
+function createOrFocusWidgetWindow() {
+  if (widgetWindow && !widgetWindow.isDestroyed()) {
+    if (widgetWindow.isMinimized()) widgetWindow.restore();
+    widgetWindow.show();
+    widgetWindow.focus();
+    return;
+  }
+  widgetWindow = new BrowserWindow({
+    width: 370,
+    height: 500,
+    minWidth: 320,
+    minHeight: 360,
+    frame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: true,
+    alwaysOnTop: true,
+    hasShadow: true,
+    icon: path.join(__dirname, "build-resources", "icon.png"),
+    title: "Pensiv Tasks Widget",
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      devTools: false,
+      webviewTag: false,
+      allowRunningInsecureContent: false,
+      preload: path.join(__dirname, "preload.cjs"),
+      additionalArguments: [`--pensiv-token=${LOCAL_TOKEN}`],
+    },
+  });
+  widgetWindow.loadURL(`${APP_ORIGIN}/?widget=tasks`);
+  widgetWindow.on("closed", () => {
+    widgetWindow = null;
+  });
+}
+
+function createTray() {
+  try {
+    const iconPath = path.join(__dirname, "build-resources", "icon.png");
+    const icon = nativeImage.createFromPath(iconPath).resize({ width: 22, height: 22 });
+    tray = new Tray(icon);
+    tray.setToolTip("Pensiv — Second Brain & Tasks");
+    const menu = Menu.buildFromTemplate([
+      {
+        label: "باز کردن پنسیو (Open Pensiv)",
+        click: () => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.show();
+            mainWindow.focus();
+          } else {
+            createWindow();
+          }
+        },
+      },
+      {
+        label: "ویجت تسک‌های امروز (Task Widget)",
+        click: () => {
+          if (widgetWindow && !widgetWindow.isDestroyed() && widgetWindow.isVisible()) {
+            widgetWindow.close();
+          } else {
+            createOrFocusWidgetWindow();
+          }
+        },
+      },
+      { type: "separator" },
+      {
+        label: "خروج (Quit)",
+        click: () => {
+          isQuitting = true;
+          app.quit();
+        },
+      },
+    ]);
+    tray.setContextMenu(menu);
+    tray.on("click", () => {
+      createOrFocusWidgetWindow();
+    });
+  } catch (e) {
+    console.warn("Tray initialization skipped:", e);
+  }
+}
+
 async function start() {
   const freePort = await findFreePort(3000, 3100);
   if (!freePort) return failAndQuit();
@@ -342,6 +472,7 @@ async function start() {
   startServer();
   if (!(await waitForOurServer())) return failAndQuit();
   createWindow();
+  createTray();
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

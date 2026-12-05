@@ -24,6 +24,7 @@ import Dashboard from './components/Dashboard';
 import Finance from './components/Finance';
 import CRM from './components/CRM';
 import TaskManager from './components/TaskManager';
+import TaskWidget from './components/TaskWidget';
 import DocsManager from './components/DocsManager';
 import Habits from './components/Habits';
 import JournalComponent from './components/Journal';
@@ -40,7 +41,7 @@ import {
   sendBackupOnExit, 
   saveBackupToDirectory 
 } from './lib/directorySync';
-import { getPersistentStateNative, setPersistentStateNative } from './lib/secureKey';
+import { getPersistentStateNative, setPersistentStateNative, onStateUpdatedNative } from './lib/secureKey';
 import { AppModuleId, MCPServerConfig } from './types';
 
 export default function App() {
@@ -100,7 +101,7 @@ export default function App() {
     } catch {}
   }, [state]);
 
-  // Synchronize state across ports / persistent storage on startup
+  // Synchronize state across ports / persistent storage on startup and live IPC updates
   useEffect(() => {
     let isMounted = true;
     async function syncAcrossPorts() {
@@ -127,7 +128,27 @@ export default function App() {
       }
     }
     syncAcrossPorts();
-    return () => { isMounted = false; };
+
+    const unsubscribe = onStateUpdatedNative(async () => {
+      if (!isMounted) return;
+      const diskStateStr = await getPersistentStateNative();
+      if (!diskStateStr) return;
+      try {
+        const parsed = JSON.parse(diskStateStr);
+        if (parsed && typeof parsed === 'object') {
+          const currentLocal = localStorage.getItem('pensiv_app_state');
+          if (currentLocal !== diskStateStr) {
+            setState(prev => ({ ...prev, ...parsed }));
+            saveStateToStorage(parsed);
+          }
+        }
+      } catch {}
+    });
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
   }, []);
 
   // Audio element initialization
@@ -415,6 +436,16 @@ export default function App() {
         }
         return e;
       })
+    }));
+  };
+
+  const handleUpdateEvent = (
+    eventId: string,
+    updates: Partial<Pick<PlannerEvent, 'title' | 'startTime' | 'category'>>
+  ) => {
+    setState(prev => ({
+      ...prev,
+      events: prev.events.map(e => (e.id === eventId ? { ...e, ...updates } : e))
     }));
   };
 
@@ -1065,6 +1096,22 @@ export default function App() {
     if (!item.moduleId) return true;
     return state.settings.enabledModules?.[item.moduleId] !== false;
   });
+
+  const isTaskWidgetMode =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('widget') === 'tasks';
+
+  if (isTaskWidgetMode) {
+    return (
+      <TaskWidget
+        events={state.events}
+        onToggleEvent={handleToggleEvent}
+        onAddEvent={handleAddEvent}
+        onUpdateEvent={handleUpdateEvent}
+        onDeleteEvent={handleDeleteEvent}
+      />
+    );
+  }
 
   return (
     <div 

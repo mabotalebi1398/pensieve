@@ -19,6 +19,11 @@ declare global {
       chooseMusicDir: () => Promise<string | null>;
       getPersistentState: () => Promise<string | null>;
       setPersistentState: (jsonStr: string) => Promise<boolean>;
+      openTaskWidget: () => Promise<boolean>;
+      closeTaskWidget: () => Promise<boolean>;
+      toggleWidgetPin: () => Promise<boolean>;
+      openMainApp: () => Promise<boolean>;
+      onStateUpdated: (callback: () => void) => () => void;
     };
   }
 }
@@ -79,6 +84,47 @@ export async function setPersistentStateNative(jsonStr: string): Promise<boolean
   } catch {
     return false;
   }
+}
+
+export async function openTaskWidgetNative(): Promise<boolean> {
+  if (!window.pensivSecure?.openTaskWidget) return false;
+  try {
+    return await window.pensivSecure.openTaskWidget();
+  } catch {
+    return false;
+  }
+}
+
+export async function closeTaskWidgetNative(): Promise<boolean> {
+  if (!window.pensivSecure?.closeTaskWidget) return false;
+  try {
+    return await window.pensivSecure.closeTaskWidget();
+  } catch {
+    return false;
+  }
+}
+
+export async function toggleWidgetPinNative(): Promise<boolean> {
+  if (!window.pensivSecure?.toggleWidgetPin) return false;
+  try {
+    return await window.pensivSecure.toggleWidgetPin();
+  } catch {
+    return false;
+  }
+}
+
+export async function openMainAppNative(): Promise<boolean> {
+  if (!window.pensivSecure?.openMainApp) return false;
+  try {
+    return await window.pensivSecure.openMainApp();
+  } catch {
+    return false;
+  }
+}
+
+export function onStateUpdatedNative(callback: () => void): () => void {
+  if (!window.pensivSecure?.onStateUpdated) return () => {};
+  return window.pensivSecure.onStateUpdated(callback);
 }
 
 /** Per-launch token header required by every /api/* route of our local server. */

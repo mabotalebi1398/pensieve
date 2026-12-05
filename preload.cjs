@@ -25,4 +25,14 @@ contextBridge.exposeInMainWorld("pensivSecure", {
   chooseMusicDir: () => ipcRenderer.invoke("pensiv:choose-music-dir"),
   getPersistentState: () => ipcRenderer.invoke("pensiv:get-persistent-state"),
   setPersistentState: (jsonStr) => ipcRenderer.invoke("pensiv:set-persistent-state", jsonStr),
+  openTaskWidget: () => ipcRenderer.invoke("pensiv:open-task-widget"),
+  closeTaskWidget: () => ipcRenderer.invoke("pensiv:close-task-widget"),
+  toggleWidgetPin: () => ipcRenderer.invoke("pensiv:toggle-widget-pin"),
+  openMainApp: () => ipcRenderer.invoke("pensiv:open-main-app"),
+  onStateUpdated: (callback) => {
+    if (typeof callback !== "function") return () => {};
+    const listener = () => callback();
+    ipcRenderer.on("pensiv:state-updated", listener);
+    return () => ipcRenderer.removeListener("pensiv:state-updated", listener);
+  },
 });
