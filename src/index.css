@@ -216,6 +216,14 @@ div[class*="fixed"] > div[class*="bg-stone"] {
   background: #30363d;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Tables in Docs / Notes */
 table.pensiv-doc-table {
   width: 100%;

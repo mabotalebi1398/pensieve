@@ -148,7 +148,7 @@ export default function TaskManager({
   const completedCount = lanes.completed.length;
 
   return (
-    <div className="space-y-6 pb-12 animate-fade-in" id="task-manager-dashboard">
+    <div className="flex flex-col gap-5 lg:h-full lg:min-h-0 animate-fade-in" id="task-manager-dashboard">
       {/* HEADER WITH STATS */}
       <div className="glass-card p-6 rounded-2xl border border-stone-200/60 dark:border-white/10">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-6 border-b border-stone-200/60 dark:border-white/10">
@@ -261,9 +261,9 @@ export default function TaskManager({
       </div>
 
       {/* 4 KANBAN LANES */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 lg:flex-1 lg:min-h-0 items-stretch">
         {/* LANE 1: OVERDUE */}
-        <div className="flex flex-col rounded-2xl glass-card border border-rose-500/20 p-3 min-h-[460px]">
+        <div className="flex flex-col rounded-2xl glass-card border border-rose-500/20 p-3 h-[460px] lg:h-full min-h-0 overflow-hidden">
           <div className="flex items-center justify-between pb-3 mb-2 border-b border-stone-200/50 dark:border-white/5">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
@@ -274,7 +274,7 @@ export default function TaskManager({
             </span>
           </div>
 
-          <div className="space-y-2.5 flex-1 overflow-y-auto max-h-[600px] pr-0.5">
+          <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto no-scrollbar">
             {lanes.overdue.length === 0 ? (
               <div className="py-12 text-center text-[11px] text-stone-400 border border-dashed border-stone-300/40 dark:border-white/5 rounded-xl">
                 هیچ تسک معوقه‌ای وجود ندارد 🎉
@@ -322,7 +322,7 @@ export default function TaskManager({
         </div>
 
         {/* LANE 2: TODAY */}
-        <div className="flex flex-col rounded-2xl glass-card border border-indigo-500/20 p-3 min-h-[460px]">
+        <div className="flex flex-col rounded-2xl glass-card border border-indigo-500/20 p-3 h-[460px] lg:h-full min-h-0 overflow-hidden">
           <div className="flex items-center justify-between pb-3 mb-2 border-b border-stone-200/50 dark:border-white/5">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-indigo-500" />
@@ -333,7 +333,7 @@ export default function TaskManager({
             </span>
           </div>
 
-          <div className="space-y-2.5 flex-1 overflow-y-auto max-h-[600px] pr-0.5">
+          <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto no-scrollbar">
             {lanes.today.length === 0 ? (
               <div className="py-12 text-center text-[11px] text-stone-400 border border-dashed border-stone-300/40 dark:border-white/5 rounded-xl">
                 برنامه‌ای برای امروز باقی نمانده است
@@ -376,7 +376,7 @@ export default function TaskManager({
         </div>
 
         {/* LANE 3: IN PROGRESS / GOAL MILESTONES & FUTURE */}
-        <div className="flex flex-col rounded-2xl glass-card border border-amber-500/20 p-3 min-h-[460px]">
+        <div className="flex flex-col rounded-2xl glass-card border border-amber-500/20 p-3 h-[460px] lg:h-full min-h-0 overflow-hidden">
           <div className="flex items-center justify-between pb-3 mb-2 border-b border-stone-200/50 dark:border-white/5">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
@@ -387,35 +387,8 @@ export default function TaskManager({
             </span>
           </div>
 
-          <div className="space-y-2.5 flex-1 overflow-y-auto max-h-[600px] pr-0.5">
-            {/* Active Goal Milestones */}
-            {lanes.inProgress.activeMilestones.map(m => (
-              <div
-                key={m.id}
-                className="p-3 rounded-xl bg-amber-500/5 border border-amber-500/25 hover:border-amber-500/40 transition-all shadow-xs"
-              >
-                <div className="flex items-start gap-2.5">
-                  <button
-                    onClick={() => onToggleGoalMilestone && onToggleGoalMilestone(m.goalId, m.id)}
-                    className="mt-0.5 text-amber-500 hover:text-emerald-500 transition-colors shrink-0 cursor-pointer"
-                    title="تکمیل این گام از هدف"
-                  >
-                    <Circle className="w-4 h-4" />
-                  </button>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400 font-bold">
-                      <Target className="w-3 h-3" />
-                      <span className="truncate">{m.goalTitle}</span>
-                    </div>
-                    <div className="text-xs font-bold text-stone-900 dark:text-stone-100 mt-1">
-                      {m.title}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-
-            {/* Future Events */}
+          <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto no-scrollbar">
+            {/* Future Events (First) */}
             {lanes.inProgress.futureEvents.map(event => (
               <div
                 key={event.id}
@@ -442,6 +415,33 @@ export default function TaskManager({
               </div>
             ))}
 
+            {/* Active Goal Milestones (After Future Tasks) */}
+            {lanes.inProgress.activeMilestones.map(m => (
+              <div
+                key={m.id}
+                className="p-3 rounded-xl bg-amber-500/5 border border-amber-500/25 hover:border-amber-500/40 transition-all shadow-xs"
+              >
+                <div className="flex items-start gap-2.5">
+                  <button
+                    onClick={() => onToggleGoalMilestone && onToggleGoalMilestone(m.goalId, m.id)}
+                    className="mt-0.5 text-amber-500 hover:text-emerald-500 transition-colors shrink-0 cursor-pointer"
+                    title="تکمیل این گام از هدف"
+                  >
+                    <Circle className="w-4 h-4" />
+                  </button>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400 font-bold">
+                      <Target className="w-3 h-3" />
+                      <span className="truncate">{m.goalTitle}</span>
+                    </div>
+                    <div className="text-xs font-bold text-stone-900 dark:text-stone-100 mt-1">
+                      {m.title}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+
             {lanes.inProgress.activeMilestones.length === 0 && lanes.inProgress.futureEvents.length === 0 && (
               <div className="py-12 text-center text-[11px] text-stone-400 border border-dashed border-stone-300/40 dark:border-white/5 rounded-xl">
                 تسک آتی یا گام فعالی ثبت نشده است
@@ -451,7 +451,7 @@ export default function TaskManager({
         </div>
 
         {/* LANE 4: COMPLETED */}
-        <div className="flex flex-col rounded-2xl glass-card border border-emerald-500/20 p-3 min-h-[460px]">
+        <div className="flex flex-col rounded-2xl glass-card border border-emerald-500/20 p-3 h-[460px] lg:h-full min-h-0 overflow-hidden">
           <div className="flex items-center justify-between pb-3 mb-2 border-b border-stone-200/50 dark:border-white/5">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
@@ -462,7 +462,7 @@ export default function TaskManager({
             </span>
           </div>
 
-          <div className="space-y-2.5 flex-1 overflow-y-auto max-h-[600px] pr-0.5">
+          <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto no-scrollbar">
             {lanes.completed.length === 0 ? (
               <div className="py-12 text-center text-[11px] text-stone-400 border border-dashed border-stone-300/40 dark:border-white/5 rounded-xl">
                 هنوز تسکی تکمیل نشده است
