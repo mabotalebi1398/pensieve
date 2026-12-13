@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   CheckSquare,
@@ -13,6 +13,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  Power,
   Trash2,
   X,
 } from 'lucide-react';
@@ -24,7 +25,9 @@ import {
 } from '../utils';
 import {
   closeTaskWidgetNative,
+  getAutoStartNative,
   openMainAppNative,
+  setAutoStartNative,
   toggleWidgetPinNative,
 } from '../lib/secureKey';
 
@@ -61,6 +64,11 @@ export default function TaskWidget({
 }: TaskWidgetProps) {
   const todayStr = getTodayStr();
   const [isPinned, setIsPinned] = useState(true);
+  const [autoStart, setAutoStart] = useState(false);
+
+  useEffect(() => {
+    getAutoStartNative().then(setAutoStart);
+  }, []);
   const [newTitle, setNewTitle] = useState('');
   const [newTime, setNewTime] = useState('09:00');
   const [newCategory, setNewCategory] = useState<'work' | 'personal' | 'health' | 'learning'>('work');
@@ -112,6 +120,11 @@ export default function TaskWidget({
     setIsPinned(next);
   };
 
+  const handleToggleAutoStart = async () => {
+    const next = await setAutoStartNative(!autoStart);
+    setAutoStart(next);
+  };
+
   return (
     <div
       dir="rtl"
@@ -136,6 +149,18 @@ export default function TaskWidget({
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           className="flex items-center gap-1"
         >
+          <button
+            type="button"
+            onClick={handleToggleAutoStart}
+            title={autoStart ? 'لغو اجرای خودکار ویجت با سیستم' : 'اجرای خودکار ویجت هنگام روشن شدن سیستم'}
+            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+              autoStart
+                ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
+                : 'text-slate-400 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Power className="w-3.5 h-3.5" />
+          </button>
           <button
             type="button"
             onClick={handleTogglePin}

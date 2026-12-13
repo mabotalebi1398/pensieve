@@ -1687,7 +1687,7 @@ export default function Dashboard({
       {/* QUICK HABIT MODAL */}
       <AnimatePresence>
         {showHabitModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center px-4 sm:px-[50px] py-6">
             <motion.div 
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1756,7 +1756,7 @@ export default function Dashboard({
       {/* QUICK JOURNAL MODAL */}
       <AnimatePresence>
         {showJournalModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center px-4 sm:px-[50px] py-6">
             <motion.div 
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1985,7 +1985,7 @@ export default function Dashboard({
 
         {/* WIDGET PICKER / DASHBOARD CUSTOMIZER MODAL */}
         {isWidgetPickerOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center px-4 sm:px-[50px] py-6">
             <motion.div 
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}

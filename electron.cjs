@@ -16,7 +16,7 @@
  *  5. Locks down navigation, popups, <webview>, permissions and IPC senders.
  */
 
-const { app, BrowserWindow, ipcMain, safeStorage, shell, session, dialog, Tray, Menu, nativeImage } = require("electron");
+const { app, BrowserWindow, ipcMain, safeStorage, shell, session, dialog, Tray, Menu, nativeImage, clipboard } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const http = require("http");
@@ -32,6 +32,8 @@ const EXPECTED_PROOF = crypto.createHmac("sha256", LOCAL_TOKEN).update("pensiv-p
 const KEY_FILE = path.join(app.getPath("userData"), "secure-gemini-key.bin");
 const DIRS_FILE = path.join(app.getPath("userData"), "approved-backup-dirs.json");
 const STATE_FILE = path.join(app.getPath("userData"), "pensiv-app-state.json");
+const START_AS_WIDGET = process.argv.includes("--widget");
+const LINUX_AUTOSTART_FILE = path.join(app.getPath("home"), ".config", "autostart", "pensiv-widget.desktop");
 
 let mainWindow = null;
 let widgetWindow = null;
@@ -194,6 +196,63 @@ ipcMain.handle("pensiv:open-main-app", (event) => {
   return true;
 });
 
+function getAutoStartEnabled() {
+  if (process.platform === "linux") {
+    return fs.existsSync(LINUX_AUTOSTART_FILE);
+  }
+  return Boolean(app.getLoginItemSettings({ args: ["--widget"] }).openAtLogin);
+}
+
+function setAutoStartEnabled(enabled) {
+  if (process.platform === "linux") {
+    try {
+      if (enabled) {
+        fs.mkdirSync(path.dirname(LINUX_AUTOSTART_FILE), { recursive: true });
+        const execCmd = process.env.APPIMAGE ? `"${process.env.APPIMAGE}"` : `"${process.execPath}"`;
+        const desktopEntry = [
+          "[Desktop Entry]",
+          "Type=Application",
+          "Name=Pensiv Tasks Widget",
+          "Comment=Pensiv floating desktop tasks widget",
+          `Exec=${execCmd} --widget`,
+          "Terminal=false",
+          "X-GNOME-Autostart-enabled=true",
+          "",
+        ].join("\n");
+        fs.writeFileSync(LINUX_AUTOSTART_FILE, desktopEntry, "utf8");
+      } else if (fs.existsSync(LINUX_AUTOSTART_FILE)) {
+        fs.unlinkSync(LINUX_AUTOSTART_FILE);
+      }
+      return getAutoStartEnabled();
+    } catch (e) {
+      console.error("Failed to update Linux autostart:", e);
+      return getAutoStartEnabled();
+    }
+  }
+  app.setLoginItemSettings({
+    openAtLogin: Boolean(enabled),
+    args: ["--widget"],
+  });
+  return getAutoStartEnabled();
+}
+
+ipcMain.handle("pensiv:get-auto-start", (event) => {
+  assertTrustedSender(event);
+  return getAutoStartEnabled();
+});
+
+ipcMain.handle("pensiv:set-auto-start", (event, enabled) => {
+  assertTrustedSender(event);
+  return setAutoStartEnabled(Boolean(enabled));
+});
+
+ipcMain.handle("pensiv:copy-text", (event, text) => {
+  assertTrustedSender(event);
+  if (typeof text !== "string") return false;
+  clipboard.writeText(text);
+  return true;
+});
+
 // ---------------------------------------------------------------------------
 // Backup folders outside the home directory (e.g. D:\ or a shared dual-boot
 // partition) must be approved by the user in the NATIVE folder dialog below.
@@ -258,9 +317,13 @@ function hardenSession() {
   const ses = session.defaultSession;
   // Deny every permission except notifications for our own origin.
   ses.setPermissionRequestHandler((wc, permission, callback) => {
-    callback(permission === "notifications" && isAppUrl(wc.getURL()));
+    const allowed = permission === "notifications" || permission === "clipboard-sanitized-write";
+    callback(allowed && isAppUrl(wc.getURL()));
   });
-  ses.setPermissionCheckHandler((wc, permission, origin) => permission === "notifications" && origin === APP_ORIGIN);
+  ses.setPermissionCheckHandler((_wc, permission, origin) => {
+    const allowed = permission === "notifications" || permission === "clipboard-sanitized-write";
+    return allowed && origin === APP_ORIGIN;
+  });
 }
 
 app.on("web-contents-created", (_event, contents) => {
@@ -372,6 +435,12 @@ function createWindow() {
     },
   });
   mainWindow.loadURL(APP_ORIGIN);
+  mainWindow.on("close", (e) => {
+    if (!isQuitting && tray) {
+      e.preventDefault();
+      mainWindow.hide();
+    }
+  });
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
@@ -394,6 +463,7 @@ function createOrFocusWidgetWindow() {
     backgroundColor: "#00000000",
     resizable: true,
     alwaysOnTop: true,
+    skipTaskbar: true,
     hasShadow: true,
     icon: path.join(__dirname, "build-resources", "icon.png"),
     title: "Pensiv Tasks Widget",
@@ -471,26 +541,48 @@ async function start() {
   loadApprovedDirs();
   startServer();
   if (!(await waitForOurServer())) return failAndQuit();
-  createWindow();
+  if (START_AS_WIDGET) {
+    createOrFocusWidgetWindow();
+  } else {
+    createWindow();
+  }
   createTray();
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+      mainWindow.focus();
+    } else if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    }
   });
 }
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    if (mainWindow) {
+  app.on("second-instance", (_event, argv) => {
+    if (argv && argv.includes("--widget")) {
+      createOrFocusWidgetWindow();
+      return;
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
       mainWindow.focus();
+    } else {
+      createWindow();
     }
   });
   app.whenReady().then(start);
 }
 
+app.on("before-quit", () => {
+  isQuitting = true;
+});
+
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
+  if ((isQuitting || !tray) && process.platform !== "darwin") {
+    app.quit();
+  }
 });

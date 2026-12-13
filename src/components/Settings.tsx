@@ -16,7 +16,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { AppState, Settings, AppSkin, AppModuleId } from '../types';
 import { INITIAL_STATE, playNotificationChime } from '../utils';
-import { chooseBackupDirNative } from '../lib/secureKey';
+import { chooseBackupDirNative, getAutoStartNative, setAutoStartNative } from '../lib/secureKey';
 import { 
   fetchDirectorySyncStatus, 
   fetchLatestDirectoryBackup, 
@@ -63,6 +63,11 @@ export default function SettingsComponent({
   const [userName, setUserName] = useState(settings.userName);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [autoStartWidget, setAutoStartWidget] = useState(false);
+
+  useEffect(() => {
+    getAutoStartNative().then(setAutoStartWidget);
+  }, []);
   const [resetSuccess, setResetSuccess] = useState(false);
   
   // Cross-OS Directory Sync State
@@ -358,6 +363,88 @@ export default function SettingsComponent({
             )}
           </div>
         </div>
+
+        {/* UI Scale (1x..4x) & Font Size & Desktop Widget Auto-Start */}
+        <div className="pt-4 border-t border-[#21262d] grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-[#f0f3f6] block">مقیاس رابط کاربری (UI Scale)</label>
+            <div className="grid grid-cols-4 gap-2">
+              {([
+                { id: '1x', label: '1x (۹۰٪)' },
+                { id: '2x', label: '2x (۱۰۰٪)' },
+                { id: '3x', label: '3x (۱۱۵٪)' },
+                { id: '4x', label: '4x (۱۳۰٪)' },
+              ] as const).map((item) => {
+                const active = (settings.uiScale || '2x') === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onUpdateSettings({ uiScale: item.id })}
+                    className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#1f6feb]/20 border-[#388bfd] text-[#58a6ff]'
+                        : 'bg-[#161b22] border-[#262c36] text-[#8b949e] hover:text-[#f0f3f6]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-[#f0f3f6] block">سایز فونت برنامه</label>
+            <div className="grid grid-cols-4 gap-2">
+              {([
+                { id: 'sm', label: 'کوچک' },
+                { id: 'md', label: 'متوسط' },
+                { id: 'lg', label: 'بزرگ' },
+                { id: 'xl', label: 'خیلی بزرگ' },
+              ] as const).map((item) => {
+                const active = (settings.fontSize || 'md') === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onUpdateSettings({ fontSize: item.id })}
+                    className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#1f6feb]/20 border-[#388bfd] text-[#58a6ff]'
+                        : 'bg-[#161b22] border-[#262c36] text-[#8b949e] hover:text-[#f0f3f6]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {typeof window !== 'undefined' && window.pensivSecure?.getAutoStart && (
+          <div className="pt-3 border-t border-[#21262d] flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-bold text-[#f0f3f6]">اجرای خودکار ویجت تسک‌ها با روشن شدن سیستم</div>
+              <div className="text-[11px] text-[#8b949e] mt-0.5">ویجت دسکتاپ هنگام ورود به ویندوز یا لینوکس به‌صورت خودکار باز می‌شود</div>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const next = await setAutoStartNative(!autoStartWidget);
+                setAutoStartWidget(next);
+              }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 ${
+                autoStartWidget
+                  ? 'bg-[#238636]/20 border-[#238636]/50 text-[#3fb950]'
+                  : 'bg-[#161b22] border-[#30363d] text-[#8b949e] hover:text-[#f0f3f6]'
+              }`}
+            >
+              {autoStartWidget ? 'فعال' : 'غیرفعال'}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* USER PROFILE & DATA MANAGEMENT */}

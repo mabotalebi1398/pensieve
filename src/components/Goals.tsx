@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react';
 import { 
   Target, Plus, CheckCircle2, Circle, Calendar, Trophy, Trash2, Edit3, X, Flag,
   Link2, GraduationCap, Mic, MicOff, Play, Pause, ExternalLink, Volume2, Paperclip, Music, ArrowUpDown,
-  Briefcase, User, Heart, BookOpen, Wallet, LayoutGrid
+  Briefcase, User, Heart, BookOpen, Wallet, LayoutGrid, Pin
 } from 'lucide-react';
 import { Goal, GoalMilestone, GoalResourceTag } from '../types';
 import PersianDatePicker from './PersianDatePicker';
@@ -404,45 +404,68 @@ export default function Goals({ goals = [], onAddGoal, onUpdateGoal, onDeleteGoa
           </button>
         </div>
       ) : (
-        <div className="columns-1 md:columns-2 xl:columns-3 gap-5 [column-fill:_balance]">
-          {sortedGoals.map((goal) => {
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
+          {[0, 1, 2].map((colIdx) => {
+            const colGoals = sortedGoals.filter((_, idx) => idx % 3 === colIdx);
+            const orderedColGoals = [
+              ...colGoals.filter((g) => g.pinned),
+              ...colGoals.filter((g) => !g.pinned),
+            ];
             return (
-              <div
-                key={goal.id}
-                className="break-inside-avoid mb-5 inline-block w-full align-top glass-card p-5 rounded-2xl border border-stone-200/60 dark:border-white/10 flex flex-col justify-between hover:border-emerald-500/40 transition-all group shadow-sm"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-3 mb-2">
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className="w-3 h-8 rounded-full shrink-0"
-                        style={{ backgroundColor: goal.color || '#6366f1' }}
-                      />
+              <div key={colIdx} className="flex flex-col gap-5">
+                {orderedColGoals.map((goal) => {
+                  return (
+                    <div
+                      key={goal.id}
+                      className={`glass-card p-5 rounded-2xl border flex flex-col justify-between transition-all group shadow-sm ${
+                        goal.pinned
+                          ? 'border-amber-400/60 dark:border-amber-400/40 ring-1 ring-amber-400/20'
+                          : 'border-stone-200/60 dark:border-white/10 hover:border-emerald-500/40'
+                      }`}
+                    >
                       <div>
-                        <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 block">
-                          {categoryLabels[goal.category] || goal.category}
-                        </span>
-                        <h4 className="font-bold text-sm text-stone-850 dark:text-stone-100">{goal.title}</h4>
-                      </div>
-                    </div>
+                        <div className="flex items-start justify-between gap-3 mb-2">
+                          <div className="flex items-center gap-2.5">
+                            <div
+                              className="w-3 h-8 rounded-full shrink-0"
+                              style={{ backgroundColor: goal.color || '#6366f1' }}
+                            />
+                            <div>
+                              <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 block">
+                                {categoryLabels[goal.category] || goal.category}
+                              </span>
+                              <h4 className="font-bold text-sm text-stone-850 dark:text-stone-100">{goal.title}</h4>
+                            </div>
+                          </div>
 
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button
-                        onClick={() => handleOpenEditModal(goal)}
-                        className="p-1.5 hover:bg-stone-200 dark:hover:bg-white/10 text-stone-400 hover:text-stone-700 dark:hover:text-white rounded-lg cursor-pointer"
-                        title="ویرایش"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => onDeleteGoal(goal.id)}
-                        className="p-1.5 hover:bg-rose-500/10 text-stone-400 hover:text-rose-500 rounded-lg cursor-pointer"
-                        title="حذف"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
+                          <div className={`flex items-center gap-1 transition-opacity ${goal.pinned ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                            <button
+                              onClick={() => onUpdateGoal({ ...goal, pinned: !goal.pinned })}
+                              className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
+                                goal.pinned
+                                  ? 'bg-amber-500/15 text-amber-500 hover:bg-amber-500/25'
+                                  : 'hover:bg-stone-200 dark:hover:bg-white/10 text-stone-400 hover:text-amber-500'
+                              }`}
+                              title={goal.pinned ? 'برداشتن پین' : 'پین به بالای ستون'}
+                            >
+                              <Pin className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleOpenEditModal(goal)}
+                              className="p-1.5 hover:bg-stone-200 dark:hover:bg-white/10 text-stone-400 hover:text-stone-700 dark:hover:text-white rounded-lg cursor-pointer"
+                              title="ویرایش"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => onDeleteGoal(goal.id)}
+                              className="p-1.5 hover:bg-rose-500/10 text-stone-400 hover:text-rose-500 rounded-lg cursor-pointer"
+                              title="حذف"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
 
                   {goal.description && (
                     <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 mb-3 leading-relaxed">
@@ -572,6 +595,9 @@ export default function Goals({ goals = [], onAddGoal, onUpdateGoal, onDeleteGoa
                     {goal.progress >= 100 ? 'تکمیل شده' : 'در حال اجرا'}
                   </span>
                 </div>
+              </div>
+                  );
+                })}
               </div>
             );
           })}

@@ -108,6 +108,8 @@ export interface MCPServerConfig {
 export interface Settings {
   theme: 'light' | 'dark' | 'auto';
   skin?: AppSkin;
+  uiScale?: '1x' | '2x' | '3x' | '4x';
+  fontSize?: 'sm' | 'md' | 'lg' | 'xl';
   userName: string;
   notificationsEnabled?: boolean;
   enabledModules?: Partial<Record<AppModuleId, boolean>>;
@@ -153,6 +155,7 @@ export interface Goal {
   milestones: GoalMilestone[];
   color?: string;
   tags?: GoalResourceTag[];
+  pinned?: boolean;
 }
 
 export type FinanceTransactionType = 'expense' | 'income' | 'capital';

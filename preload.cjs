@@ -29,6 +29,9 @@ contextBridge.exposeInMainWorld("pensivSecure", {
   closeTaskWidget: () => ipcRenderer.invoke("pensiv:close-task-widget"),
   toggleWidgetPin: () => ipcRenderer.invoke("pensiv:toggle-widget-pin"),
   openMainApp: () => ipcRenderer.invoke("pensiv:open-main-app"),
+  getAutoStart: () => ipcRenderer.invoke("pensiv:get-auto-start"),
+  setAutoStart: (enabled) => ipcRenderer.invoke("pensiv:set-auto-start", enabled),
+  copyText: (text) => ipcRenderer.invoke("pensiv:copy-text", text),
   onStateUpdated: (callback) => {
     if (typeof callback !== "function") return () => {};
     const listener = () => callback();

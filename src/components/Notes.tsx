@@ -4,6 +4,7 @@ import {
   LayoutGrid, Lightbulb, User, Briefcase, Zap, BookOpen
 } from 'lucide-react';
 import { Note } from '../types';
+import { copyTextNative } from '../lib/secureKey';
 
 interface NotesProps {
   notes: Note[];
@@ -133,10 +134,13 @@ export default function Notes({ notes = [], onAddNote, onUpdateNote, onDeleteNot
     });
   };
 
-  const handleCopyContent = (note: Note) => {
-    navigator.clipboard.writeText(`${note.title}\n\n${note.content}`);
-    setCopiedNoteId(note.id);
-    setTimeout(() => setCopiedNoteId(null), 2000);
+  const handleCopyContent = async (note: Note) => {
+    const text = `${note.title}\n\n${note.content}`;
+    const ok = await copyTextNative(text);
+    if (ok) {
+      setCopiedNoteId(note.id);
+      setTimeout(() => setCopiedNoteId(null), 2000);
+    }
   };
 
   const categories = ['ایده‌ها', 'شخصی', 'کاری', 'بهره‌وری', 'یادگیری'];

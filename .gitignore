@@ -17,3 +17,18 @@ pensiv_backups/
 *.AppImage
 *.deb
 *.exe
+*.blockmap
+latest*.yml
+
+# Local notes, bugs & personal data / secrets
+Founded_bug.txt
+config.json
+api_key.json
+secure-gemini-key.bin
+approved-backup-dirs.json
+pensiv-app-state.json
+pensiv_latest_backup.json
+*backup*.json
+*.key
+*.pem
+Thumbs.db

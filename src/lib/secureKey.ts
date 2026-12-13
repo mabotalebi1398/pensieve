@@ -23,6 +23,9 @@ declare global {
       closeTaskWidget: () => Promise<boolean>;
       toggleWidgetPin: () => Promise<boolean>;
       openMainApp: () => Promise<boolean>;
+      getAutoStart: () => Promise<boolean>;
+      setAutoStart: (enabled: boolean) => Promise<boolean>;
+      copyText: (text: string) => Promise<boolean>;
       onStateUpdated: (callback: () => void) => () => void;
     };
   }
@@ -117,6 +120,57 @@ export async function openMainAppNative(): Promise<boolean> {
   if (!window.pensivSecure?.openMainApp) return false;
   try {
     return await window.pensivSecure.openMainApp();
+  } catch {
+    return false;
+  }
+}
+
+export async function getAutoStartNative(): Promise<boolean> {
+  if (!window.pensivSecure?.getAutoStart) return false;
+  try {
+    return await window.pensivSecure.getAutoStart();
+  } catch {
+    return false;
+  }
+}
+
+export async function setAutoStartNative(enabled: boolean): Promise<boolean> {
+  if (!window.pensivSecure?.setAutoStart) return false;
+  try {
+    return await window.pensivSecure.setAutoStart(enabled);
+  } catch {
+    return false;
+  }
+}
+
+export async function copyTextNative(text: string): Promise<boolean> {
+  if (window.pensivSecure?.copyText) {
+    try {
+      const ok = await window.pensivSecure.copyText(text);
+      if (ok) return true;
+    } catch {
+      /* fall through to web clipboard */
+    }
+  }
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fall through to execCommand */
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
   } catch {
     return false;
   }

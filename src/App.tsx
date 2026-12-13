@@ -1101,6 +1101,28 @@ export default function App() {
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('widget') === 'tasks';
 
+  useEffect(() => {
+    const scaleMap: Record<NonNullable<Settings['uiScale']>, string> = {
+      '1x': '0.9',
+      '2x': '1',
+      '3x': '1.15',
+      '4x': '1.3',
+    };
+    const fontMap: Record<NonNullable<Settings['fontSize']>, string> = {
+      sm: '14px',
+      md: '16px',
+      lg: '18px',
+      xl: '20px',
+    };
+    const rootStyle = document.documentElement.style as CSSStyleDeclaration & { zoom?: string };
+    rootStyle.fontSize = fontMap[state.settings.fontSize || 'md'];
+    if (!isTaskWidgetMode) {
+      rootStyle.zoom = scaleMap[state.settings.uiScale || '2x'];
+    } else {
+      rootStyle.zoom = '1';
+    }
+  }, [state.settings.uiScale, state.settings.fontSize, isTaskWidgetMode]);
+
   if (isTaskWidgetMode) {
     return (
       <TaskWidget
@@ -1274,7 +1296,7 @@ export default function App() {
       </AnimatePresence>
 
       {/* MAIN VIEW CANVAS */}
-      <main className="flex-1 p-3 md:p-5 overflow-y-auto w-full relative z-10 bg-[#0a0c10]" id="main-view-canvas">
+      <main className="flex-1 p-4 md:py-6 md:px-[50px] overflow-y-auto w-full relative z-10 bg-[#0a0c10]" id="main-view-canvas">
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}

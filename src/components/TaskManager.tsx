@@ -11,6 +11,7 @@ import {
   Briefcase, User, Heart, BookOpen, LayoutGrid, Repeat, ExternalLink
 } from 'lucide-react';
 import { openTaskWidgetNative } from '../lib/secureKey';
+import PersianDatePicker from './PersianDatePicker';
 import { AppState, PlannerEvent, Goal } from '../types';
 import { getTodayStr, isEventOccurringOnDate, isEventCompletedOnDate, isEventCompleted, convertToPersianDate } from '../utils';
 
@@ -527,17 +528,13 @@ export default function TaskManager({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold mb-1">تاریخ انجام</label>
-                  <input
-                    type="date"
-                    required
-                    value={newTaskDate}
-                    onChange={e => setNewTaskDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-xs border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
-                  />
-                </div>
+              <div className="space-y-3">
+                <PersianDatePicker
+                  value={newTaskDate}
+                  onChange={setNewTaskDate}
+                  label="تاریخ انجام (شمسی)"
+                  id="task-manager-persian-date-picker"
+                />
                 <div>
                   <label className="block text-xs font-bold mb-1">ساعت شروع</label>
                   <input
