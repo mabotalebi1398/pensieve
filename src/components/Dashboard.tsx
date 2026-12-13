@@ -1167,7 +1167,7 @@ export default function Dashboard({
                 </div>
 
                 {/* Tasks list */}
-                <div className="space-y-2 mt-3 max-h-[220px] overflow-y-auto overflow-x-hidden pr-1">
+                <div className="space-y-2 mt-3 max-h-[380px] overflow-y-auto overflow-x-hidden no-scrollbar pr-1">
                   {(() => {
                     const dayEvents = state.events.filter(e => isEventOccurringOnDate(e, selectedPlannerDate));
                     if (dayEvents.length === 0) {

@@ -11,6 +11,8 @@ import {
   GripVertical
 } from 'lucide-react';
 import { CRMCustomer, CRMOrder, CRMOrderStatus } from '../types';
+import { convertToPersianDate } from '../utils';
+import PersianDatePicker from './PersianDatePicker';
 
 interface CRMProps {
   customers: CRMCustomer[];
@@ -421,7 +423,7 @@ export default function CRM({
                               {order.amount.toLocaleString('fa-IR')} <span className="text-[10px] font-sans">تومان</span>
                             </div>
                             <div className="text-[10px] text-stone-400">
-                              {order.date}
+                              {convertToPersianDate(order.date)}
                             </div>
                           </div>
 
@@ -655,13 +657,12 @@ export default function CRM({
                     <option value="low">عادی</option>
                   </select>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold mb-1">موعد تحویل</label>
-                  <input
-                    type="date"
+                <div className="sm:col-span-2">
+                  <PersianDatePicker
                     value={orderDeliveryDate}
-                    onChange={e => setOrderDeliveryDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-xs border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
+                    onChange={setOrderDeliveryDate}
+                    label="موعد تحویل (شمسی)"
+                    id="crm-delivery-date-picker"
                   />
                 </div>
               </div>
@@ -825,11 +826,11 @@ export default function CRM({
                 </div>
                 <div>
                   <span className="text-stone-400 block">تاریخ ثبت:</span>
-                  <span className="font-mono">{selectedOrder.date}</span>
+                  <span className="font-mono">{convertToPersianDate(selectedOrder.date)}</span>
                 </div>
                 <div>
                   <span className="text-stone-400 block">موعد تحویل:</span>
-                  <span className="font-mono">{selectedOrder.deliveryDate || 'تعیین نشده'}</span>
+                  <span className="font-mono">{selectedOrder.deliveryDate ? convertToPersianDate(selectedOrder.deliveryDate) : 'تعیین نشده'}</span>
                 </div>
               </div>
 
