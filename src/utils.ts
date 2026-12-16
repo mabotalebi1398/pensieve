@@ -764,17 +764,35 @@ export function isEventCompleted(event: PlannerEvent, targetDateStr?: string): b
 }
 
 // Get all overdue events scheduled before a reference date (e.g. today or selected date)
-export function getOverdueEvents(events: PlannerEvent[], referenceDateStr: string, _maxDaysLookback: number = 30): PlannerEvent[] {
+export function getOverdueEvents(events: PlannerEvent[], referenceDateStr: string, maxDaysLookback: number = 7): PlannerEvent[] {
   if (!events || !referenceDateStr) return [];
   const overdue: PlannerEvent[] = [];
+  const refDateObj = new Date(referenceDateStr + 'T00:00:00');
+  const hasValidRef = !isNaN(refDateObj.getTime());
+
+  const formatLocalDate = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
 
   for (const event of events) {
     if (!event) continue;
 
     const isRecurring = Boolean(event.recurring && event.recurring !== 'none');
 
-    // Recurring events are recurring habits/routines for active/current dates, NOT overdue debt
     if (isRecurring) {
+      if (!hasValidRef) continue;
+      for (let offset = 1; offset <= maxDaysLookback; offset++) {
+        const d = new Date(refDateObj);
+        d.setDate(refDateObj.getDate() - offset);
+        const pastDateStr = formatLocalDate(d);
+        if (pastDateStr < event.date) break;
+        if (isEventOccurringOnDate(event, pastDateStr) && !isEventCompletedOnDate(event, pastDateStr)) {
+          overdue.push({ ...event, date: pastDateStr });
+        }
+      }
       continue;
     }
 

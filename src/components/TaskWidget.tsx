@@ -5,6 +5,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   CheckSquare,
   Clock,
@@ -19,6 +20,8 @@ import {
 } from 'lucide-react';
 import { PlannerEvent } from '../types';
 import {
+  convertToPersianDate,
+  getOverdueEvents,
   getTodayStr,
   isEventCompletedOnDate,
   isEventOccurringOnDate,
@@ -88,9 +91,14 @@ export default function TaskWidget({
       });
   }, [events, todayStr]);
 
+  const overdueTasks = useMemo(
+    () => getOverdueEvents(events || [], todayStr, 7),
+    [events, todayStr]
+  );
+
   const remainingCount = useMemo(
-    () => todayTasks.filter((t) => !isEventCompletedOnDate(t, todayStr)).length,
-    [todayTasks, todayStr]
+    () => todayTasks.filter((t) => !isEventCompletedOnDate(t, todayStr)).length + overdueTasks.length,
+    [todayTasks, overdueTasks, todayStr]
   );
 
   const handleQuickAdd = (e: React.FormEvent) => {
@@ -246,14 +254,15 @@ export default function TaskWidget({
 
       {/* Task List */}
       <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
-        {todayTasks.length === 0 ? (
+        {todayTasks.length === 0 && overdueTasks.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 py-8 px-4">
             <CheckSquare className="w-8 h-8 mb-2 opacity-30" />
             <p className="text-xs">هیچ تسکی برای امروز ثبت نشده.</p>
             <p className="text-[11px] text-slate-600 mt-1">از کادر بالا سریع اضافه کن!</p>
           </div>
         ) : (
-          todayTasks.map((task) => {
+          <>
+            {todayTasks.map((task) => {
             const done = isEventCompletedOnDate(task, todayStr);
             const catMeta = CATEGORY_LABELS[task.category || 'work'] || CATEGORY_LABELS.work;
             const isEditing = editingId === task.id;
@@ -353,7 +362,56 @@ export default function TaskWidget({
                 )}
               </div>
             );
-          })
+          })}
+
+            {overdueTasks.length > 0 && (
+              <div className="pt-2 mt-1 border-t border-rose-500/20 space-y-1.5">
+                <div className="flex items-center justify-between px-1 text-[11px] font-bold text-rose-400">
+                  <span className="flex items-center gap-1">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    تسک‌های معوقه
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-rose-500/15 text-[10px] font-mono">
+                    {overdueTasks.length}
+                  </span>
+                </div>
+                {overdueTasks.map((task) => {
+                  const catMeta = CATEGORY_LABELS[task.category || 'work'] || CATEGORY_LABELS.work;
+                  return (
+                    <div
+                      key={`${task.id}_${task.date}`}
+                      className="group flex items-center gap-2 p-2.5 rounded-xl border bg-rose-950/20 border-rose-500/25 hover:border-rose-400/50 transition-all"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onToggleEvent(task.id, task.date)}
+                        className="w-4 h-4 rounded-md border border-rose-400/70 hover:border-emerald-400 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                        title="علامت به عنوان انجام‌شده"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-xs font-medium truncate text-slate-100">
+                          {task.title}
+                        </div>
+                        <div className="flex items-center gap-2 mt-0.5 text-[10px] text-rose-300/80">
+                          <span className="flex items-center gap-1">
+                            <span className={`w-1.5 h-1.5 rounded-full ${catMeta.dot}`} />
+                            {catMeta.label}
+                          </span>
+                          <span className="font-mono">{convertToPersianDate(task.date)}</span>
+                          {task.startTime && (
+                            <span className="flex items-center gap-0.5 font-mono">
+                              <Clock className="w-2.5 h-2.5" />
+                              {task.startTime}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
       </div>
 
@@ -361,7 +419,7 @@ export default function TaskWidget({
       <footer className="px-3.5 py-2 border-t border-white/10 bg-[#0b0e16]/90 flex items-center justify-between text-[10px] text-slate-500 shrink-0">
         <span>همگام‌سازی زنده با Pensiv</span>
         <span className="font-mono">
-          {todayTasks.length - remainingCount}/{todayTasks.length} انجام‌شده
+          {todayTasks.filter((t) => isEventCompletedOnDate(t, todayStr)).length}/{todayTasks.length} انجام‌شده
         </span>
       </footer>
     </div>

@@ -13,7 +13,7 @@ import {
 import { openTaskWidgetNative } from '../lib/secureKey';
 import PersianDatePicker from './PersianDatePicker';
 import { AppState, PlannerEvent, Goal } from '../types';
-import { getTodayStr, isEventOccurringOnDate, isEventCompletedOnDate, isEventCompleted, convertToPersianDate } from '../utils';
+import { getTodayStr, isEventOccurringOnDate, isEventCompletedOnDate, isEventCompleted, convertToPersianDate, getOverdueEvents } from '../utils';
 
 interface TaskManagerProps {
   state: AppState;
@@ -54,14 +54,10 @@ export default function TaskManager({
       return matchSearch && matchCat;
     };
 
-    // 1. Overdue: Single (non-recurring) events where date < todayStr and not completed
-    const overdueEvents = events.filter(e => {
-      const isRecurring = Boolean(e.recurring && e.recurring !== 'none');
-      if (isRecurring) return false; // Recurring tasks are scheduled routines, not overdue debt
-      if (e.date >= todayStr) return false;
-      const done = isEventCompletedOnDate(e, e.date) || e.completed;
-      return !done && filterFn(e.title, e.category);
-    });
+    // 1. Overdue: Non-recurring and recurring (up to 7 days) events missed before todayStr
+    const overdueEvents = getOverdueEvents(events, todayStr, 7).filter(e =>
+      filterFn(e.title, e.category)
+    );
 
     // 2. Today: Scheduled for today and not completed
     const todayEvents = events.filter(e => {
@@ -282,7 +278,7 @@ export default function TaskManager({
             ) : (
               lanes.overdue.map(event => (
                 <div
-                  key={event.id}
+                  key={`${event.id}_${event.date}`}
                   className="p-3 rounded-xl bg-white/80 dark:bg-stone-900/80 border border-rose-500/30 hover:border-rose-500/50 transition-all shadow-xs group"
                 >
                   <div className="flex items-start gap-2.5">

@@ -1180,9 +1180,13 @@ async function startServer() {
       const latestPath = path.join(targetDir, "pensiv_latest_backup.json");
       fs.writeFileSync(latestPath, jsonStr, "utf-8");
 
-      // 2. Also save timestamped archive file
-      const archivePath = path.join(targetDir, `pensiv_backup_${timestampStr}.json`);
-      fs.writeFileSync(archivePath, jsonStr, "utf-8");
+      // 2. Also save timestamped archive file (skip archive spam on live_sync)
+      let archiveFileName = "";
+      if (reason !== "live_sync") {
+        const archivePath = path.join(targetDir, `pensiv_backup_${timestampStr}.json`);
+        fs.writeFileSync(archivePath, jsonStr, "utf-8");
+        archiveFileName = path.basename(archivePath);
+      }
 
       // 3. Keep maximum 25 archived backups in directory to manage space
       try {
@@ -1211,7 +1215,7 @@ async function startServer() {
         ok: true,
         directory: targetDir,
         filename: "pensiv_latest_backup.json",
-        archiveFile: path.basename(archivePath),
+        archiveFile: archiveFileName || "pensiv_latest_backup.json",
         savedAt: now.toISOString(),
         reason: reason || "auto_sync"
       });

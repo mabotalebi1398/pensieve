@@ -91,7 +91,7 @@ export async function fetchLatestDirectoryBackup(dirPath?: string): Promise<Late
 export async function saveBackupToDirectory(
   state: AppState,
   dirPath?: string,
-  reason: 'manual' | 'auto_sync' | 'exit' = 'auto_sync'
+  reason: 'manual' | 'auto_sync' | 'exit' | 'live_sync' = 'auto_sync'
 ): Promise<{ ok: boolean; message?: string; directory?: string; filename?: string; savedAt?: string }> {
   try {
     const res = await apiFetch('/api/sync/save', {

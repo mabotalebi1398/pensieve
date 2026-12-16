@@ -16,7 +16,7 @@
  *  5. Locks down navigation, popups, <webview>, permissions and IPC senders.
  */
 
-const { app, BrowserWindow, ipcMain, safeStorage, shell, session, dialog, Tray, Menu, nativeImage, clipboard } = require("electron");
+const { app, BrowserWindow, ipcMain, safeStorage, shell, session, dialog, Tray, Menu, nativeImage, clipboard, screen } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const http = require("http");
@@ -435,6 +435,7 @@ function createWindow() {
     },
   });
   mainWindow.loadURL(APP_ORIGIN);
+  mainWindow.maximize();
   mainWindow.on("close", (e) => {
     if (!isQuitting && tray) {
       e.preventDefault();
@@ -447,17 +448,27 @@ function createWindow() {
 }
 
 function createOrFocusWidgetWindow() {
+  const widgetWidth = 380;
+  const widgetHeight = 620;
+  const margin = 16;
+  const { workArea } = screen.getPrimaryDisplay();
+  const widgetX = Math.max(workArea.x, workArea.x + workArea.width - widgetWidth - margin);
+  const widgetY = Math.max(workArea.y, workArea.y + workArea.height - widgetHeight - margin);
+
   if (widgetWindow && !widgetWindow.isDestroyed()) {
     if (widgetWindow.isMinimized()) widgetWindow.restore();
+    widgetWindow.setBounds({ x: widgetX, y: widgetY, width: widgetWidth, height: widgetHeight });
     widgetWindow.show();
     widgetWindow.focus();
     return;
   }
   widgetWindow = new BrowserWindow({
-    width: 370,
-    height: 500,
+    width: widgetWidth,
+    height: widgetHeight,
+    x: widgetX,
+    y: widgetY,
     minWidth: 320,
-    minHeight: 360,
+    minHeight: 420,
     frame: false,
     transparent: true,
     backgroundColor: "#00000000",

@@ -498,9 +498,22 @@ export default function App() {
     return () => { isMounted = false; };
   }, []);
 
-  // Record local save timestamp on changes
+  // Record local save timestamp on changes & sync JSON database in real time (debounced)
+  const isFirstLiveSyncRef = useRef(true);
   useEffect(() => {
     localStorage.setItem('pensiv_last_local_save_time', Date.now().toString());
+    if (isFirstLiveSyncRef.current) {
+      isFirstLiveSyncRef.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      saveBackupToDirectory(
+        stateRef.current,
+        stateRef.current.settings.syncDirectoryPath,
+        'live_sync'
+      ).catch(() => {});
+    }, 1200);
+    return () => clearTimeout(timer);
   }, [state]);
 
   // Cross-OS Directory Auto-Backup on Project Exit (beforeunload / pagehide)
