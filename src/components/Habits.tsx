@@ -104,7 +104,7 @@ export default function Habits({
     : 0;
 
   return (
-    <div className="space-y-6" id="habits-tab-container">
+    <div className="space-y-6 pb-12" id="habits-tab-container">
       {/* Habits Header Analytics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4" id="habits-analytics-cards">
         <div className="p-4 glass-card rounded-xl flex items-center gap-3">

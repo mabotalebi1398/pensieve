@@ -162,7 +162,7 @@ export default function JournalComponent({
   });
 
   return (
-    <div className="space-y-6" id="journal-tab-container">
+    <div className="space-y-6 pb-12" id="journal-tab-container">
       {/* Journal Heading */}
       <div className="flex justify-between items-center glass-card p-4 rounded-xl">
         <div>

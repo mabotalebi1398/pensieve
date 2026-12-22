@@ -193,7 +193,7 @@ export default function FocusTimer({
   const totalFocusMinutesToday = sessionsToday.reduce((acc, s) => acc + s.durationMinutes, 0);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6" id="focus-timer-tab-view">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pb-12" id="focus-timer-tab-view">
       
       {/* Left Columns (LG: 7) - The Radial Focus Timer */}
       <div className="lg:col-span-7 glass-card p-6 rounded-2xl flex flex-col items-center justify-between min-h-[460px]">

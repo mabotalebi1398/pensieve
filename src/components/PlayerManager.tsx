@@ -504,7 +504,7 @@ export default function PlayerManager({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch" id="player-manager-tab-view" dir="rtl">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch pb-12" id="player-manager-tab-view" dir="rtl">
       
       {/* Left Column (LG: 5) - Retro Vinyl Disc Player */}
       <div className="lg:col-span-5 bg-[#12151c] border border-[#232733] p-6 rounded-2xl flex flex-col items-center justify-between h-[600px] max-h-[600px] relative overflow-hidden shrink-0 shadow-2xl">

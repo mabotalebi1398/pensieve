@@ -10,6 +10,7 @@ import {
   jalaliToDateStr, 
   getDaysInJalaliMonth, 
   getJalaliParts,
+  jalaliToGregorian,
   JALALI_MONTH_NAMES,
   getTodayStr,
   getPastDateStr,
@@ -68,6 +69,17 @@ export default function PersianDatePicker({
   const daysRange = useMemo(() => {
     return Array.from({ length: maxDays }, (_, i) => i + 1);
   }, [maxDays]);
+
+  const startBlankDays = useMemo(() => {
+    const firstGreg = jalaliToGregorian(currentJalali.year, currentJalali.month, 1);
+    const firstDate = new Date(firstGreg.gy, firstGreg.gm - 1, firstGreg.gd);
+    return (firstDate.getDay() + 1) % 7;
+  }, [currentJalali.year, currentJalali.month]);
+
+  const handleYearMonthChange = (year: number, month: number) => {
+    const safeDay = Math.min(currentJalali.day, getDaysInJalaliMonth(year, month));
+    onChange(jalaliToDateStr(year, month, safeDay));
+  };
 
   const handleYearChange = (year: number) => {
     const safeDay = Math.min(currentJalali.day, getDaysInJalaliMonth(year, currentJalali.month));
@@ -245,10 +257,9 @@ export default function PersianDatePicker({
                   type="button"
                   onClick={() => {
                     if (currentJalali.month === 12) {
-                      handleYearChange(currentJalali.year + 1);
-                      handleMonthChange(1);
+                      handleYearMonthChange(currentJalali.year + 1, 1);
                     } else {
-                      handleMonthChange(currentJalali.month + 1);
+                      handleYearMonthChange(currentJalali.year, currentJalali.month + 1);
                     }
                   }}
                   className="p-1 hover:bg-stone-200 dark:hover:bg-white/10 rounded-lg text-stone-500"
@@ -260,10 +271,9 @@ export default function PersianDatePicker({
                   type="button"
                   onClick={() => {
                     if (currentJalali.month === 1) {
-                      handleYearChange(currentJalali.year - 1);
-                      handleMonthChange(12);
+                      handleYearMonthChange(currentJalali.year - 1, 12);
                     } else {
-                      handleMonthChange(currentJalali.month - 1);
+                      handleYearMonthChange(currentJalali.year, currentJalali.month - 1);
                     }
                   }}
                   className="p-1 hover:bg-stone-200 dark:hover:bg-white/10 rounded-lg text-stone-500"
@@ -281,6 +291,9 @@ export default function PersianDatePicker({
             </div>
 
             <div className="grid grid-cols-7 gap-1">
+              {Array.from({ length: startBlankDays }).map((_, i) => (
+                <div key={`blank-${i}`} className="h-7" />
+              ))}
               {daysRange.map(d => {
                 const isSelected = d === currentJalali.day;
                 const isToday = 

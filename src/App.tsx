@@ -16,7 +16,7 @@ import {
   Settings, Book, Goal, Note, FinanceTransaction, AssetItem, BudgetLimit, LoanItem,
   CRMCustomer, CRMOrder, DocFileItem, DashboardWidgetConfig
 } from './types';
-import { loadSavedState, saveStateToStorage, DEFAULT_TRACKS, getTodayStr, migrateAndStripLegacyApiKey } from './utils';
+import { loadSavedState, saveStateToStorage, DEFAULT_TRACKS, INITIAL_STATE, getTodayStr, migrateAndStripLegacyApiKey } from './utils';
 import { restoreAllOfflineTrackUrls, removeAudioFromOfflineStorage } from './utils/audioStorage';
 
 // Subcomponents
@@ -193,12 +193,26 @@ export default function App() {
     }
   }, [currentTrack, isPlaying]);
 
-  // Enforce Dark Theme globally across the application
+  // Sync theme (dark / light / auto system) across the application
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.add('dark');
-    root.style.colorScheme = 'dark';
-  }, []);
+    const mode = state.settings?.theme || 'dark';
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+
+    const applyTheme = () => {
+      const isDark = mode === 'dark' || (mode === 'auto' && media.matches);
+      root.classList.toggle('dark', isDark);
+      root.classList.toggle('light', !isDark);
+      root.dataset.theme = isDark ? 'dark' : 'light';
+      root.style.colorScheme = isDark ? 'dark' : 'light';
+    };
+
+    applyTheme();
+    if (mode === 'auto') {
+      media.addEventListener('change', applyTheme);
+      return () => media.removeEventListener('change', applyTheme);
+    }
+  }, [state.settings?.theme]);
 
   // State modification Handlers
 
@@ -465,10 +479,69 @@ export default function App() {
   };
 
   // Import whole Backup state
-  const handleImportState = (newState: AppState) => {
-    setState(migrateAndStripLegacyApiKey(newState));
-    if (newState.tracks && newState.tracks.length > 0) {
-      setCurrentTrack(newState.tracks[0]);
+  const handleImportState = (rawState: any) => {
+    try {
+      const incoming =
+        rawState?.state && typeof rawState.state === 'object'
+          ? rawState.state
+          : rawState?.data && typeof rawState.data === 'object'
+          ? rawState.data
+          : rawState;
+      if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+        setToastNotification({ title: 'خطای بازیابی بکاپ', body: 'ساختار فایل JSON معتبر نیست.' });
+        return;
+      }
+
+      const arr = <T,>(val: unknown, fallback: T[]): T[] => (Array.isArray(val) ? val : fallback);
+      const mergedSettings = {
+        ...INITIAL_STATE.settings,
+        ...(incoming.settings && typeof incoming.settings === 'object' ? incoming.settings : {}),
+        enabledModules: {
+          ...INITIAL_STATE.settings.enabledModules,
+          ...(incoming.settings?.enabledModules && typeof incoming.settings.enabledModules === 'object'
+            ? incoming.settings.enabledModules
+            : {}),
+        },
+      };
+
+      const normalized: AppState = {
+        ...INITIAL_STATE,
+        ...incoming,
+        habits: arr(incoming.habits, INITIAL_STATE.habits),
+        journals: arr(incoming.journals, INITIAL_STATE.journals),
+        plannerEvents: arr(incoming.plannerEvents, INITIAL_STATE.plannerEvents),
+        focusSessions: arr(incoming.focusSessions, INITIAL_STATE.focusSessions),
+        tracks: arr(incoming.tracks, DEFAULT_TRACKS),
+        books: arr(incoming.books, INITIAL_STATE.books),
+        goals: arr(incoming.goals, INITIAL_STATE.goals),
+        notes: arr(incoming.notes, INITIAL_STATE.notes),
+        financeTransactions: arr(incoming.financeTransactions, INITIAL_STATE.financeTransactions),
+        assets: arr(incoming.assets, INITIAL_STATE.assets),
+        budgets: arr(incoming.budgets, INITIAL_STATE.budgets),
+        loans: arr(incoming.loans, INITIAL_STATE.loans || []),
+        crmCustomers: arr(incoming.crmCustomers, INITIAL_STATE.crmCustomers),
+        crmOrders: arr(incoming.crmOrders, INITIAL_STATE.crmOrders),
+        docs: arr(incoming.docs, INITIAL_STATE.docs),
+        mcpServers:
+          Array.isArray(incoming.mcpServers) && incoming.mcpServers.length > 0
+            ? incoming.mcpServers
+            : INITIAL_STATE.mcpServers,
+        dashboardWidgets:
+          Array.isArray(incoming.dashboardWidgets) && incoming.dashboardWidgets.length > 0
+            ? incoming.dashboardWidgets
+            : INITIAL_STATE.dashboardWidgets,
+        settings: mergedSettings,
+      };
+
+      const cleaned = migrateAndStripLegacyApiKey(normalized);
+      setState(cleaned);
+      saveStateToStorage(cleaned);
+      if (cleaned.tracks && cleaned.tracks.length > 0) {
+        setCurrentTrack(cleaned.tracks[0]);
+      }
+    } catch (err) {
+      console.error('Failed to import backup state:', err);
+      setToastNotification({ title: 'خطای بازیابی بکاپ', body: 'بازیابی فایل JSON ناموفق بود. فایل سالم انتخاب کنید.' });
     }
   };
 
@@ -1309,7 +1382,7 @@ export default function App() {
       </AnimatePresence>
 
       {/* MAIN VIEW CANVAS */}
-      <main className="flex-1 p-4 md:py-6 md:px-[50px] overflow-y-auto w-full relative z-10 bg-[#0a0c10]" id="main-view-canvas">
+      <main className="flex-1 p-4 md:py-6 md:px-[50px] overflow-y-auto custom-scrollbar w-full relative z-10 bg-[#0a0c10]" id="main-view-canvas">
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
@@ -1317,7 +1390,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.12 }}
-            className="h-full"
+            className="min-h-full"
           >
             {renderActiveView()}
           </motion.div>

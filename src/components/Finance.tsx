@@ -324,6 +324,7 @@ export default function Finance({
           };
           setMarketRates(freshRates);
           localStorage.setItem('pensiv_market_rates_v1', JSON.stringify(freshRates));
+          window.dispatchEvent(new Event('pensiv:market-rates-updated'));
           if (showFeedback) {
             const srcNames = freshRates.sources?.length ? freshRates.sources.join(' و ') : 'TGJU و والکس';
             setRateUpdateStatus(`✅ نرخ‌های زنده با موفقیت از ${srcNames} دریافت و اعمال شدند.`);
@@ -350,6 +351,7 @@ export default function Finance({
             lastUpdated: new Date().toISOString()
           };
           localStorage.setItem('pensiv_market_rates_v1', JSON.stringify(updated));
+          window.dispatchEvent(new Event('pensiv:market-rates-updated'));
           return updated;
         });
         if (showFeedback) {
@@ -388,6 +390,7 @@ export default function Finance({
     setMarketRates(updated);
     try {
       localStorage.setItem('pensiv_market_rates_v1', JSON.stringify(updated));
+      window.dispatchEvent(new Event('pensiv:market-rates-updated'));
     } catch (e) {
       console.error('Error saving market rates', e);
     }
@@ -802,7 +805,7 @@ export default function Finance({
   }, [loans]);
 
   return (
-    <div className="space-y-6 animate-fade-in" id="finance-dashboard-container">
+    <div className="space-y-6 pb-12 animate-fade-in" id="finance-dashboard-container">
       
       {/* Top Header Card */}
       <div className="glass-card p-5 md:p-6 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">

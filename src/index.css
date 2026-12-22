@@ -1,5 +1,6 @@
 @import "vazirmatn/Vazirmatn-font-face.css";
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: "Vazirmatn", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -122,49 +123,75 @@ input:focus, select:focus, textarea:focus, .glass-input:focus {
   box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.2) !important;
 }
 
-/* Typography Standards */
-h1, h2, h3, h4, h5, h6 {
+/* Typography Standards (scoped to dark mode so Light mode renders dark headings cleanly) */
+html.dark h1, html.dark h2, html.dark h3, html.dark h4, html.dark h5, html.dark h6 {
   color: #f0f3f6 !important;
 }
 
-.text-white, .text-stone-100, .text-slate-100 {
+html.light h1, html.light h2, html.light h3, html.light h4, html.light h5, html.light h6 {
+  color: #0f172a !important;
+}
+
+html.dark .text-white, html.dark .text-stone-100, html.dark .text-slate-100 {
   color: #f0f3f6 !important;
 }
 
-.text-stone-200, .text-stone-300, .text-slate-200, .text-slate-300 {
+html.dark .text-stone-200, html.dark .text-stone-300, html.dark .text-slate-200, html.dark .text-slate-300 {
   color: #c9d1d9 !important;
 }
 
-.text-stone-400, .text-slate-400, .text-stone-500, .text-slate-500 {
+html.dark .text-stone-400, html.dark .text-slate-400, html.dark .text-stone-500, html.dark .text-slate-500 {
   color: #8b949e !important;
 }
 
-.text-stone-600, .text-stone-700, .text-slate-600 {
+html.dark .text-stone-600, html.dark .text-stone-700, html.dark .text-slate-600 {
   color: #484f58 !important;
 }
 
-.text-stone-850 {
+html.dark .text-stone-850 {
   color: #f0f3f6 !important;
 }
 
+html.light .text-stone-850 {
+  color: #0f172a !important;
+}
+
 /* Modal Windows & Popups */
-.modal-backdrop-blur,
-div[class*="fixed"][class*="inset-0"] {
+html.dark .modal-backdrop-blur,
+html.dark div[class*="fixed"][class*="inset-0"] {
   background-color: rgba(5, 7, 10, 0.75) !important;
   backdrop-filter: blur(8px) !important;
   -webkit-backdrop-filter: blur(8px) !important;
 }
 
-.modal-card,
+html.light .modal-backdrop-blur {
+  background-color: rgba(15, 23, 42, 0.35) !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+}
+
+html.dark .modal-card,
 .dark .modal-card,
-div[class*="fixed"] > div.glass-card,
-div[class*="fixed"] > div.modal-card,
-div[class*="fixed"] > div[class*="bg-white"],
-div[class*="fixed"] > div[class*="bg-stone"] {
+html.dark div[class*="fixed"] > div.glass-card,
+html.dark div[class*="fixed"] > div.modal-card,
+html.dark div[class*="fixed"] > div[class*="bg-white"],
+html.dark div[class*="fixed"] > div[class*="bg-stone"] {
   background-color: #161b22 !important;
   color: #c9d1d9 !important;
   border: 1px solid #30363d !important;
   box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.8) !important;
+  border-radius: 1rem;
+}
+
+html.light .modal-card,
+html.light div[class*="fixed"] > div.glass-card,
+html.light div[class*="fixed"] > div.modal-card,
+html.light div[class*="fixed"] > div[class*="bg-white"],
+html.light div[class*="fixed"] > div[class*="bg-stone"] {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.16) !important;
   border-radius: 1rem;
 }
 
@@ -388,4 +415,244 @@ table.pensiv-doc-table tr:hover {
   border: 0 !important;
   border-top: 1px solid #30363d !important;
   margin: 1.25rem 0 !important;
+}
+
+/* ==========================================================================
+   PENSIV CLEAN LIGHT THEME (html.light)
+   Activated via Settings -> Theme: Light or System (when OS is light)
+   ========================================================================== */
+html.light {
+  color-scheme: light;
+}
+
+html.light body {
+  background-color: #f4f6f9 !important;
+  color: #0f172a !important;
+}
+
+html.light .glass-card,
+html.light .modal-card {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 2px 14px -4px rgba(15, 23, 42, 0.08) !important;
+  color: #0f172a !important;
+}
+
+html.light .glass-card .bg-stone-900\/80,
+html.light .glass-card .bg-stone-800,
+html.light .glass-card .bg-stone-900,
+html.light .glass-card .bg-white\/80,
+html.light .glass-card .bg-white\/70,
+html.light .glass-card .bg-white\/60,
+html.light .glass-card .bg-white\/50,
+html.light .glass-card .bg-white\/40 {
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+html.light .glass-btn {
+  background: #f1f5f9 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+html.light .glass-btn:hover {
+  background: #e2e8f0 !important;
+  border-color: #94a3b8 !important;
+  color: #020617 !important;
+}
+
+html.light input,
+html.light select,
+html.light textarea,
+html.light .glass-input {
+  background: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+html.light input::placeholder,
+html.light textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* Override hardcoded dark Tailwind surface colors in light mode */
+html.light .bg-\[\#0a0c10\],
+html.light .bg-\[\#0a0d14\],
+html.light .bg-\[\#0d1117\],
+html.light .bg-\[\#11141c\] {
+  background-color: #f1f5f9 !important;
+}
+
+html.light .bg-\[\#161b26\] {
+  background-color: #eff6ff !important;
+}
+
+html.light .bg-\[\#19221e\] {
+  background-color: #ecfdf5 !important;
+}
+
+html.light .bg-\[\#0d1017\],
+html.light .bg-\[\#12151c\],
+html.light .bg-\[\#151923\],
+html.light .bg-\[\#161a22\],
+html.light .bg-\[\#161b22\],
+html.light .bg-\[\#161b24\],
+html.light .bg-\[\#181d27\] {
+  background-color: #ffffff !important;
+}
+
+html.light .bg-\[\#1a202c\],
+html.light .bg-\[\#1b202c\],
+html.light .bg-\[\#1e2330\],
+html.light .bg-\[\#1f2430\],
+html.light .bg-\[\#1f2533\],
+html.light .bg-\[\#1f2637\],
+html.light .bg-\[\#21262d\],
+html.light .bg-\[\#252c3d\],
+html.light .bg-\[\#30363d\] {
+  background-color: #eef2f6 !important;
+  color: #0f172a !important;
+}
+
+html.light .hover\:bg-\[\#151923\]:hover,
+html.light .hover\:bg-\[\#161b22\]:hover,
+html.light .hover\:bg-\[\#1f2430\]:hover,
+html.light .hover\:bg-\[\#21262d\]:hover,
+html.light .hover\:bg-\[\#252c3d\]:hover,
+html.light .hover\:bg-\[\#30363d\]:hover {
+  background-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+/* Docs & Rich Text Editor in Light Mode */
+html.light .pensiv-doc-editor,
+html.light .pensiv-doc-editor p,
+html.light .pensiv-doc-editor li,
+html.light .pensiv-doc-editor div,
+html.light .pensiv-doc-editor span,
+html.light #docs-manager-view [contenteditable],
+html.light #docs-manager-view [contenteditable] p,
+html.light #docs-manager-view [contenteditable] li,
+html.light .doc-content-body,
+html.light .doc-content-body p,
+html.light .doc-content-body li {
+  color: #1e293b !important;
+}
+
+html.light .pensiv-doc-editor h1,
+html.light .pensiv-doc-editor h2,
+html.light .pensiv-doc-editor h3,
+html.light #docs-manager-view [contenteditable] h1,
+html.light #docs-manager-view [contenteditable] h2,
+html.light #docs-manager-view [contenteditable] h3,
+html.light .doc-content-body h1,
+html.light .doc-content-body h2,
+html.light .doc-content-body h3 {
+  color: #0f172a !important;
+  border-bottom-color: #e2e8f0 !important;
+}
+
+html.light table.pensiv-doc-table,
+html.light table.pensiv-doc-table th,
+html.light table.pensiv-doc-table td {
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+html.light table.pensiv-doc-table th,
+html.light table.pensiv-doc-table tr:nth-child(even),
+html.light table.pensiv-doc-table tr:hover {
+  background: #f1f5f9 !important;
+}
+
+html.light .hover\:text-\[\#f0f3f6\]:hover,
+html.light .hover\:text-\[\#c9d1d9\]:hover {
+  color: #0f172a !important;
+}
+
+/* Keep MCP summary card white titles readable on white cards */
+html.light .glass-card .text-white {
+  color: #0f172a !important;
+}
+html.light .glass-card button.bg-\[\#1f6feb\] .text-white,
+html.light .glass-card button.bg-\[\#238636\] .text-white,
+html.light .glass-card button.bg-\[\#da3633\] .text-white,
+html.light .glass-card button.bg-indigo-600,
+html.light .glass-card button.bg-emerald-600,
+html.light .glass-card button.bg-rose-600,
+html.light .glass-card .bg-indigo-600,
+html.light .glass-card .bg-emerald-600,
+html.light .glass-card .bg-blue-600 {
+  color: #ffffff !important;
+}
+
+/* Active sidebar item & selected day tile */
+html.light #sidebar-main-nav button.bg-\[\#1f2430\],
+html.light #sidebar-main-nav button.bg-\[\#1f2637\],
+html.light #sidebar-main-nav button.bg-\[\#1a202c\] {
+  background-color: #eff6ff !important;
+  color: #1d4ed8 !important;
+  border-color: #bfdbfe !important;
+}
+
+html.light #planner-horizontal-calendar button.bg-stone-900 {
+  background-color: #4f46e5 !important;
+  border-color: #4f46e5 !important;
+  color: #ffffff !important;
+}
+
+/* Override hardcoded dark borders in light mode */
+html.light .border-\[\#1b202c\],
+html.light .border-\[\#1d222e\],
+html.light .border-\[\#1d2230\],
+html.light .border-\[\#1f2430\],
+html.light .border-\[\#21262d\],
+html.light .border-\[\#223d2b\],
+html.light .border-\[\#232733\],
+html.light .border-\[\#252b3b\],
+html.light .border-\[\#262c36\],
+html.light .border-\[\#283247\],
+html.light .border-\[\#2b3345\],
+html.light .border-\[\#2b3548\],
+html.light .border-\[\#2c364a\],
+html.light .border-\[\#2d3446\],
+html.light .border-\[\#2d3648\],
+html.light .border-\[\#2d3a52\],
+html.light .border-\[\#2e3748\],
+html.light .border-\[\#2f374a\],
+html.light .border-\[\#30363d\],
+html.light .border-\[\#303c54\],
+html.light .border-\[\#3b4863\] {
+  border-color: #e2e8f0 !important;
+}
+
+/* Override light-on-dark text classes in light mode */
+html.light .text-\[\#f0f3f6\],
+html.light .text-\[\#c9d1d9\] {
+  color: #0f172a !important;
+}
+
+html.light .text-\[\#8b949e\] {
+  color: #475569 !important;
+}
+
+html.light .text-\[\#58a6ff\] {
+  color: #1d4ed8 !important;
+}
+
+html.light .bg-\[\#1f6feb\],
+html.light .bg-\[\#238636\],
+html.light .bg-\[\#da3633\],
+html.light .bg-indigo-600,
+html.light .bg-stone-900 {
+  color: #ffffff !important;
+}
+
+html.light .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+
+html.light .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }

@@ -144,7 +144,7 @@ export default function TaskManager({
   const completedCount = lanes.completed.length;
 
   return (
-    <div className="flex flex-col gap-5 lg:h-full lg:min-h-0 animate-fade-in" id="task-manager-dashboard">
+    <div className="flex flex-col gap-5 pb-12 lg:h-full lg:min-h-0 animate-fade-in" id="task-manager-dashboard">
       {/* HEADER WITH STATS */}
       <div className="glass-card p-6 rounded-2xl border border-stone-200/60 dark:border-white/10">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-6 border-b border-stone-200/60 dark:border-white/10">
@@ -270,7 +270,7 @@ export default function TaskManager({
             </span>
           </div>
 
-          <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto no-scrollbar">
+          <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
             {lanes.overdue.length === 0 ? (
               <div className="py-12 text-center text-[11px] text-stone-400 border border-dashed border-stone-300/40 dark:border-white/5 rounded-xl">
                 هیچ تسک معوقه‌ای وجود ندارد 🎉
@@ -329,7 +329,7 @@ export default function TaskManager({
             </span>
           </div>
 
-          <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto no-scrollbar">
+          <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
             {lanes.today.length === 0 ? (
               <div className="py-12 text-center text-[11px] text-stone-400 border border-dashed border-stone-300/40 dark:border-white/5 rounded-xl">
                 برنامه‌ای برای امروز باقی نمانده است
@@ -383,7 +383,7 @@ export default function TaskManager({
             </span>
           </div>
 
-          <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto no-scrollbar">
+          <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
             {/* Future Events (First) */}
             {lanes.inProgress.futureEvents.map(event => (
               <div
@@ -458,7 +458,7 @@ export default function TaskManager({
             </span>
           </div>
 
-          <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto no-scrollbar">
+          <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
             {lanes.completed.length === 0 ? (
               <div className="py-12 text-center text-[11px] text-stone-400 border border-dashed border-stone-300/40 dark:border-white/5 rounded-xl">
                 هنوز تسکی تکمیل نشده است

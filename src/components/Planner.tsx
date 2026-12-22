@@ -202,7 +202,7 @@ export default function Planner({
     .sort((a, b) => a.startTime.localeCompare(b.startTime));
 
   return (
-    <div className="space-y-6" id="planner-tab-container">
+    <div className="space-y-6 pb-12" id="planner-tab-container">
       
       {/* Planner Header */}
       <div className="flex justify-between items-center glass-card p-4 rounded-xl">
@@ -572,15 +572,15 @@ export default function Planner({
       </div>
 
       {/* TODAY EVENTS LIST */}
-      <div className="xl:col-span-5 glass-card p-5 rounded-2xl flex flex-col h-full" id="planner-events-list">
-        <div className="flex justify-between items-center mb-4">
+      <div className="xl:col-span-5 glass-card p-5 rounded-2xl flex flex-col min-h-0 max-h-[640px]" id="planner-events-list">
+        <div className="flex justify-between items-center mb-4 shrink-0">
           <h3 className="font-bold text-sm md:text-base text-stone-850 dark:text-white">
             برنامه‌های تاریخ: <span className="text-indigo-600 dark:text-indigo-400 font-bold font-mono text-xs md:text-sm">{convertToPersianDate(selectedFilterDate)}</span>
           </h3>
           <span className="text-xs text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 dark:bg-indigo-500/20 px-2.5 py-0.5 rounded-full font-bold font-mono">{filteredEvents.length} تسک ثبت‌شده</span>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar pl-1">
           {filteredEvents.length === 0 ? (
             <div className="text-center py-14 text-stone-450 dark:text-stone-500 text-sm">
               برنامه‌ای برای این روز ثبت نشده است. می‌توانید با زدن دکمه ثبت برنامه جدید، برای این روز تسک تعیین کنید.

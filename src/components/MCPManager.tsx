@@ -215,7 +215,7 @@ export default function MCPManager({ servers, onUpdateServers }: MCPManagerProps
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-12" dir="rtl">
+    <div className="space-y-6 pb-12" dir="rtl">
       {/* HEADER SECTION - ANTIGRAVITY DARK STYLE */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 bg-[#12151c] border border-[#232733] rounded-2xl shadow-xl">
         <div className="flex items-center gap-3">

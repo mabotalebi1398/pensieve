@@ -24,6 +24,7 @@ import {
   getOverdueEvents, DEFAULT_DASHBOARD_WIDGETS
 } from '../utils';
 import { apiFetch } from '../lib/secureKey';
+import { calculateAssetValueInToman, DEFAULT_MARKET_RATES } from './Finance';
 
 interface DashboardProps {
   state: AppState;
@@ -74,6 +75,25 @@ export default function Dashboard({
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
+  }, []);
+
+  // Keep Dashboard finance card synced with live market rates saved by Finance.tsx
+  const readLiveRates = () => {
+    try {
+      const saved = localStorage.getItem('pensiv_market_rates_v1');
+      if (saved) return { ...DEFAULT_MARKET_RATES, ...JSON.parse(saved) };
+    } catch {}
+    return DEFAULT_MARKET_RATES;
+  };
+  const [liveRates, setLiveRates] = useState(readLiveRates);
+  useEffect(() => {
+    const syncRates = () => setLiveRates(readLiveRates());
+    window.addEventListener('pensiv:market-rates-updated', syncRates);
+    window.addEventListener('storage', syncRates);
+    return () => {
+      window.removeEventListener('pensiv:market-rates-updated', syncRates);
+      window.removeEventListener('storage', syncRates);
+    };
   }, []);
 
   // Dashboard Customization / Edit Mode
@@ -878,7 +898,7 @@ export default function Dashboard({
               <div className="my-2 text-right">
                 <div className="text-[11px] text-stone-400 font-medium">ارزش کل دارایی‌ها و سرمایه</div>
                 <div className="text-xl font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                  {((state.assets || []).reduce((s, a) => s + (a.currentValue || 0), 0)).toLocaleString('fa-IR')} <span className="text-xs font-sans">تومان</span>
+                  {((state.assets || []).reduce((s, a) => s + calculateAssetValueInToman(a, liveRates), 0)).toLocaleString('fa-IR')} <span className="text-xs font-sans">تومان</span>
                 </div>
               </div>
 

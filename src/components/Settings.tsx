@@ -7,11 +7,11 @@ import React, { useState, useRef, useEffect } from 'react';
 import { 
   Settings as SettingsIcon, Download, Upload, 
   User, CheckCircle, FileJson, Trash2,
-  Check, Palette, Bell, Moon, ShieldCheck,
+  Check, Palette, Bell, Moon, Sun, ShieldCheck,
   Folder, HardDrive, ToggleLeft, ToggleRight,
   Flame, BookOpen, Calendar, CheckSquare, Brain,
   BookMarked, Target, FileText, Wallet,
-  Briefcase, Music, Cpu, Sparkles, Monitor
+  Briefcase, Music, Cpu, Sparkles, Monitor, Laptop
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AppState, Settings, AppSkin, AppModuleId } from '../types';
@@ -113,13 +113,17 @@ export default function SettingsComponent({
       fileReader.onload = (event) => {
         try {
           const parsedData = JSON.parse(event.target?.result as string);
-          if (parsedData && typeof parsedData === 'object') {
+          if (parsedData && typeof parsedData === 'object' && !Array.isArray(parsedData)) {
             onImportState(parsedData);
             setSaveStatus('اطلاعات با موفقیت بازیابی شد');
             setTimeout(() => setSaveStatus(null), 3000);
+          } else {
+            alert('فایل پشتیبان نامعتبر است.');
           }
         } catch (error) {
           alert('فایل پشتیبان نامعتبر است.');
+        } finally {
+          e.target.value = '';
         }
       };
     }
@@ -229,7 +233,7 @@ export default function SettingsComponent({
   };
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-16" dir="rtl">
+    <div className="space-y-6 pb-12" dir="rtl">
       {/* HEADER SECTION - ANTIGRAVITY STYLE */}
       <div className="p-5 bg-[#12151c] border border-[#232733] rounded-2xl flex items-center justify-between shadow-xl">
         <div className="flex items-center gap-3">
@@ -307,56 +311,81 @@ export default function SettingsComponent({
         <div className="flex items-center justify-between border-b border-[#21262d] pb-3">
           <h3 className="text-sm font-bold text-[#f0f3f6] flex items-center gap-2">
             <Palette className="w-4 h-4 text-[#58a6ff]" />
-            پالت رنگی و استایل محیط (Dark Theme)
+            پالت رنگی و استایل محیط (Theme)
           </h3>
-          <span className="text-xs text-[#8b949e]">مشکی مات و خطوط مهندسی شارپ</span>
+          <span className="text-xs text-[#8b949e]">انتخاب تم تاریک، روشن یا هماهنگ با سیستم</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {/* Modern Dark Theme Card */}
           <div
             onClick={() => onUpdateSettings({ skin: 'antigravity', theme: 'dark' })}
             className={`p-4 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${
-              (settings.skin || 'antigravity') === 'antigravity'
+              (settings.theme || 'dark') === 'dark'
                 ? 'bg-[#181d27] border-[#388bfd] ring-1 ring-[#388bfd]/50 shadow-lg'
                 : 'bg-[#161b22] border-[#262c36] hover:border-[#388bfd]/40'
             }`}
           >
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-lg bg-[#0d1117] text-[#58a6ff] border border-[#30363d]">
-                <Monitor className="w-5 h-5" />
+                <Moon className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-xs font-bold text-[#f0f3f6]">تم تاریک مهندسی (Modern Dark)</div>
-                <div className="text-[11px] text-[#8b949e] mt-0.5">تم تاریک شارپ، مات و بدون حباب‌های براق</div>
+                <div className="text-xs font-bold text-[#f0f3f6]">تاریک مهندسی (Dark)</div>
+                <div className="text-[11px] text-[#8b949e] mt-0.5">مشکی مات و خطوط شارپ</div>
               </div>
             </div>
-            {(settings.skin || 'antigravity') === 'antigravity' && (
+            {(settings.theme || 'dark') === 'dark' && (
               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#1f6feb]/25 text-[#58a6ff] border border-[#1f6feb]/40">
                 فعال
               </span>
             )}
           </div>
 
-          {/* Classic Dark */}
+          {/* Clean Light Theme Card */}
           <div
-            onClick={() => onUpdateSettings({ skin: 'classic', theme: 'dark' })}
+            onClick={() => onUpdateSettings({ skin: 'classic', theme: 'light' })}
             className={`p-4 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${
-              settings.skin === 'classic'
+              settings.theme === 'light'
                 ? 'bg-[#181d27] border-[#388bfd] ring-1 ring-[#388bfd]/50 shadow-lg'
                 : 'bg-[#161b22] border-[#262c36] hover:border-[#388bfd]/40'
             }`}
           >
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-lg bg-[#0d1117] text-[#c9d1d9] border border-[#30363d]">
-                <Moon className="w-5 h-5" />
+              <div className="p-2.5 rounded-lg bg-[#f1f5f9] text-amber-500 border border-[#cbd5e1]">
+                <Sun className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-xs font-bold text-[#f0f3f6]">کلاسیک تاریک (Classic Dark)</div>
-                <div className="text-[11px] text-[#8b949e] mt-0.5">پالت استاندارد تیره با سایه‌های ملایم</div>
+                <div className="text-xs font-bold text-[#f0f3f6]">تم سفید (Light)</div>
+                <div className="text-[11px] text-[#8b949e] mt-0.5">پس‌زمینه روشن و تمیز</div>
               </div>
             </div>
-            {settings.skin === 'classic' && (
+            {settings.theme === 'light' && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#1f6feb]/25 text-[#58a6ff] border border-[#1f6feb]/40">
+                فعال
+              </span>
+            )}
+          </div>
+
+          {/* System Auto Theme Card */}
+          <div
+            onClick={() => onUpdateSettings({ skin: 'antigravity', theme: 'auto' })}
+            className={`p-4 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${
+              settings.theme === 'auto'
+                ? 'bg-[#181d27] border-[#388bfd] ring-1 ring-[#388bfd]/50 shadow-lg'
+                : 'bg-[#161b22] border-[#262c36] hover:border-[#388bfd]/40'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-lg bg-[#0d1117] text-emerald-400 border border-[#30363d]">
+                <Laptop className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-xs font-bold text-[#f0f3f6]">مطابق سیستم (System)</div>
+                <div className="text-[11px] text-[#8b949e] mt-0.5">انتخاب خودکار تاریک یا روشن</div>
+              </div>
+            </div>
+            {settings.theme === 'auto' && (
               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#1f6feb]/25 text-[#58a6ff] border border-[#1f6feb]/40">
                 فعال
               </span>
