@@ -539,6 +539,11 @@ function createWindow() {
   });
   mainWindow.loadURL(APP_ORIGIN);
   mainWindow.maximize();
+  mainWindow.once("ready-to-show", () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.maximize();
+    }
+  });
   mainWindow.on("close", (e) => {
     if (!isQuitting && tray) {
       e.preventDefault();

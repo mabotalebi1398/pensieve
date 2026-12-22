@@ -137,20 +137,8 @@ export default function TaskWidget({
     return () => window.clearInterval(id);
   }, [focusRunning]);
 
-  const clearHoverTimers = useCallback(() => {
-    if (hoverOpenTimerRef.current !== null) {
-      window.clearTimeout(hoverOpenTimerRef.current);
-      hoverOpenTimerRef.current = null;
-    }
-    if (hoverCloseTimerRef.current !== null) {
-      window.clearTimeout(hoverCloseTimerRef.current);
-      hoverCloseTimerRef.current = null;
-    }
-  }, []);
-
   const expandDock = useCallback(
     async (focusTarget?: 'task' | 'note') => {
-      clearHoverTimers();
       if (!isExpanded) {
         setIsExpanded(true);
         const res = await setDockExpandedNative(true);
@@ -164,59 +152,30 @@ export default function TaskWidget({
         window.setTimeout(() => quickNoteInputRef.current?.focus(), 80);
       }
     },
-    [clearHoverTimers, isExpanded]
+    [isExpanded]
   );
 
   const collapseDock = useCallback(async () => {
-    clearHoverTimers();
     if (isExpanded) {
       setIsExpanded(false);
       const res = await setDockExpandedNative(false);
       setSide(res.side);
     }
-  }, [clearHoverTimers, isExpanded]);
+  }, [isExpanded]);
 
-  const handleDockMouseEnter = () => {
-    if (isDragging) return;
-    if (hoverCloseTimerRef.current !== null) {
-      window.clearTimeout(hoverCloseTimerRef.current);
-      hoverCloseTimerRef.current = null;
-    }
-    if (!isExpanded && hoverOpenTimerRef.current === null) {
-      hoverOpenTimerRef.current = window.setTimeout(() => {
-        hoverOpenTimerRef.current = null;
-        expandDock();
-      }, 90);
-    }
-  };
-
-  const handleDockMouseLeave = () => {
-    if (hoverOpenTimerRef.current !== null) {
-      window.clearTimeout(hoverOpenTimerRef.current);
-      hoverOpenTimerRef.current = null;
-    }
-    if (isPinned || isDragging || !isExpanded) return;
-
-    // If user is actively typing inside an input/textarea, keep open until they blur or click collapse
-    const activeEl = document.activeElement;
-    if (
-      activeEl &&
-      panelRef.current?.contains(activeEl) &&
-      (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')
-    ) {
-      return;
-    }
-
-    hoverCloseTimerRef.current = window.setTimeout(() => {
-      hoverCloseTimerRef.current = null;
-      collapseDock();
-    }, 320);
-  };
+  useEffect(() => {
+    const handleWindowBlur = () => {
+      if (isExpanded && !isPinned && !isDragging) {
+        collapseDock();
+      }
+    };
+    window.addEventListener('blur', handleWindowBlur);
+    return () => window.removeEventListener('blur', handleWindowBlur);
+  }, [isExpanded, isPinned, isDragging, collapseDock]);
 
   const startDrag = (e: React.PointerEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    clearHoverTimers();
     setIsDragging(true);
     const offsetY = e.clientY;
 
@@ -328,8 +287,6 @@ export default function TaskWidget({
         dir="rtl"
       >
         <div
-          onMouseEnter={handleDockMouseEnter}
-          onMouseLeave={handleDockMouseLeave}
           className={`flex flex-col items-center ${isRight ? 'items-end' : 'items-start'}`}
         >
           {/* Main Edge Pill */}
@@ -411,8 +368,6 @@ export default function TaskWidget({
     >
       <div
         ref={panelRef}
-        onMouseEnter={handleDockMouseEnter}
-        onMouseLeave={handleDockMouseLeave}
         className={`w-full h-full bg-[#0d1117]/95 border border-[#2a3140] shadow-[0_20px_50px_rgba(0,0,0,0.75)] backdrop-blur-2xl flex flex-col overflow-hidden text-[#e6edf3] ${
           isRight ? 'rounded-l-3xl rounded-r-xl' : 'rounded-r-3xl rounded-l-xl'
         }`}

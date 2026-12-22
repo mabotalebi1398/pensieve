@@ -637,6 +637,21 @@ html.light .text-\[\#8b949e\] {
   color: #475569 !important;
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+html.pensiv-dock-transparent,
+html.pensiv-dock-transparent body,
+html.pensiv-dock-transparent #root {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
 html.light .text-\[\#58a6ff\] {
   color: #1d4ed8 !important;
 }

@@ -1216,8 +1216,10 @@ export default function App() {
     const rootStyle = document.documentElement.style as CSSStyleDeclaration & { zoom?: string };
     rootStyle.fontSize = fontMap[state.settings.fontSize || 'md'];
     if (!isTaskWidgetMode) {
+      document.documentElement.classList.remove('pensiv-dock-transparent');
       rootStyle.zoom = scaleMap[state.settings.uiScale || '2x'];
     } else {
+      document.documentElement.classList.add('pensiv-dock-transparent');
       rootStyle.zoom = '1';
     }
   }, [state.settings.uiScale, state.settings.fontSize, isTaskWidgetMode]);
