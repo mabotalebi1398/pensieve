@@ -18,6 +18,7 @@ import {
 } from './types';
 import { loadSavedState, saveStateToStorage, DEFAULT_TRACKS, INITIAL_STATE, getTodayStr, migrateAndStripLegacyApiKey } from './utils';
 import { restoreAllOfflineTrackUrls, removeAudioFromOfflineStorage } from './utils/audioStorage';
+import { openTaskWidgetNative } from './lib/secureKey';
 
 // Subcomponents
 import Dashboard from './components/Dashboard';
@@ -1187,6 +1188,18 @@ export default function App() {
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('widget') === 'tasks';
 
+  const hasAutoLaunchedDockRef = useRef(false);
+  useEffect(() => {
+    if (isTaskWidgetMode || hasAutoLaunchedDockRef.current) return;
+    hasAutoLaunchedDockRef.current = true;
+    const timer = window.setTimeout(() => {
+      if (state.settings.desktopDockEnabled !== false) {
+        openTaskWidgetNative();
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [isTaskWidgetMode, state.settings.desktopDockEnabled]);
+
   useEffect(() => {
     const scaleMap: Record<NonNullable<Settings['uiScale']>, string> = {
       '1x': '0.9',
@@ -1213,10 +1226,12 @@ export default function App() {
     return (
       <TaskWidget
         events={state.events}
+        notes={state.notes || []}
         onToggleEvent={handleToggleEvent}
         onAddEvent={handleAddEvent}
         onUpdateEvent={handleUpdateEvent}
         onDeleteEvent={handleDeleteEvent}
+        onAddNote={handleAddNote}
       />
     );
   }

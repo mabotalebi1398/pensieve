@@ -16,7 +16,13 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { AppState, Settings, AppSkin, AppModuleId } from '../types';
 import { INITIAL_STATE, playNotificationChime } from '../utils';
-import { chooseBackupDirNative, getAutoStartNative, setAutoStartNative } from '../lib/secureKey';
+import {
+  chooseBackupDirNative,
+  closeTaskWidgetNative,
+  getAutoStartNative,
+  openTaskWidgetNative,
+  setAutoStartNative,
+} from '../lib/secureKey';
 import { 
   fetchDirectorySyncStatus, 
   fetchLatestDirectoryBackup, 
@@ -451,6 +457,35 @@ export default function SettingsComponent({
             </div>
           </div>
         </div>
+
+        {typeof window !== 'undefined' && window.pensivSecure?.openTaskWidget && (
+          <div className="pt-3 border-t border-[#21262d] flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-bold text-[#f0f3f6]">داک شناور لبه‌صفحه (تسک، یادداشت و فوکوس)</div>
+              <div className="text-[11px] text-[#8b949e] mt-0.5">با اجرای اپ فعال می‌شود، با هاور/کلیک باز می‌شود و با دستگیره قابل جابجایی است</div>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const currentlyEnabled = settings.desktopDockEnabled !== false;
+                const next = !currentlyEnabled;
+                onUpdateSettings({ desktopDockEnabled: next });
+                if (next) {
+                  await openTaskWidgetNative();
+                } else {
+                  await closeTaskWidgetNative();
+                }
+              }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 ${
+                settings.desktopDockEnabled !== false
+                  ? 'bg-[#238636]/20 border-[#238636]/50 text-[#3fb950]'
+                  : 'bg-[#161b22] border-[#30363d] text-[#8b949e] hover:text-[#f0f3f6]'
+              }`}
+            >
+              {settings.desktopDockEnabled !== false ? 'روشن' : 'خاموش'}
+            </button>
+          </div>
+        )}
 
         {typeof window !== 'undefined' && window.pensivSecure?.getAutoStart && (
           <div className="pt-3 border-t border-[#21262d] flex items-center justify-between gap-3">

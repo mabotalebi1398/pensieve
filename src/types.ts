@@ -121,6 +121,7 @@ export interface Settings {
   autoBackupOnExit?: boolean;
   autoPeriodicBackup?: boolean;
   lastDirectorySyncTime?: string;
+  desktopDockEnabled?: boolean;
 }
 
 export interface Book {

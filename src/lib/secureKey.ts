@@ -22,6 +22,10 @@ declare global {
       openTaskWidget: () => Promise<boolean>;
       closeTaskWidget: () => Promise<boolean>;
       toggleWidgetPin: () => Promise<boolean>;
+      getDockConfig: () => Promise<{ side: 'left' | 'right'; y: number | null; expanded: boolean }>;
+      setDockExpanded: (expanded: boolean) => Promise<{ side: 'left' | 'right'; expanded: boolean }>;
+      dragDockMove: (payload: { screenX: number; screenY: number; offsetY: number }) => Promise<boolean>;
+      dragDockEnd: (payload: { screenX: number; screenY: number; offsetY: number }) => Promise<{ side: 'left' | 'right'; y: number }>;
       openMainApp: () => Promise<boolean>;
       getAutoStart: () => Promise<boolean>;
       setAutoStart: (enabled: boolean) => Promise<boolean>;
@@ -113,6 +117,42 @@ export async function toggleWidgetPinNative(): Promise<boolean> {
     return await window.pensivSecure.toggleWidgetPin();
   } catch {
     return false;
+  }
+}
+
+export async function getDockConfigNative(): Promise<{ side: 'left' | 'right'; y: number | null; expanded: boolean }> {
+  if (!window.pensivSecure?.getDockConfig) return { side: 'right', y: null, expanded: false };
+  try {
+    return await window.pensivSecure.getDockConfig();
+  } catch {
+    return { side: 'right', y: null, expanded: false };
+  }
+}
+
+export async function setDockExpandedNative(expanded: boolean): Promise<{ side: 'left' | 'right'; expanded: boolean }> {
+  if (!window.pensivSecure?.setDockExpanded) return { side: 'right', expanded };
+  try {
+    return await window.pensivSecure.setDockExpanded(expanded);
+  } catch {
+    return { side: 'right', expanded };
+  }
+}
+
+export async function dragDockMoveNative(payload: { screenX: number; screenY: number; offsetY: number }): Promise<boolean> {
+  if (!window.pensivSecure?.dragDockMove) return false;
+  try {
+    return await window.pensivSecure.dragDockMove(payload);
+  } catch {
+    return false;
+  }
+}
+
+export async function dragDockEndNative(payload: { screenX: number; screenY: number; offsetY: number }): Promise<{ side: 'left' | 'right'; y: number }> {
+  if (!window.pensivSecure?.dragDockEnd) return { side: 'right', y: 200 };
+  try {
+    return await window.pensivSecure.dragDockEnd(payload);
+  } catch {
+    return { side: 'right', y: 200 };
   }
 }
 

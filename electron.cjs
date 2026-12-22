@@ -38,6 +38,44 @@ const LINUX_AUTOSTART_FILE = path.join(app.getPath("home"), ".config", "autostar
 let mainWindow = null;
 let widgetWindow = null;
 let tray = null;
+let dockExpanded = false;
+const DOCK_COLLAPSED_W = 72;
+const DOCK_COLLAPSED_H = 164;
+const DOCK_EXPANDED_W = 420;
+const DOCK_EXPANDED_H = 580;
+const DOCK_CONFIG_FILE = path.join(app.getPath("userData"), "dock-config.json");
+
+function loadDockConfig() {
+  try {
+    if (fs.existsSync(DOCK_CONFIG_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(DOCK_CONFIG_FILE, "utf8"));
+      return {
+        side: parsed.side === "left" ? "left" : "right",
+        y: typeof parsed.y === "number" && Number.isFinite(parsed.y) ? parsed.y : null,
+      };
+    }
+  } catch {}
+  return { side: "right", y: null };
+}
+
+function saveDockConfig(cfg) {
+  try {
+    fs.writeFileSync(DOCK_CONFIG_FILE, JSON.stringify({ side: cfg.side, y: cfg.y }, null, 2), "utf8");
+  } catch {}
+}
+
+function computeDockBounds(expanded, side, anchorY) {
+  const { workArea } = screen.getPrimaryDisplay();
+  const width = expanded ? DOCK_EXPANDED_W : DOCK_COLLAPSED_W;
+  const height = expanded ? Math.min(DOCK_EXPANDED_H, Math.max(420, workArea.height - 32)) : DOCK_COLLAPSED_H;
+  const x = side === "left" ? workArea.x : workArea.x + workArea.width - width;
+  const defaultY = Math.round(workArea.y + (workArea.height - DOCK_COLLAPSED_H) * 0.45);
+  const rawY = typeof anchorY === "number" && Number.isFinite(anchorY) ? anchorY : defaultY;
+  const minY = workArea.y + 8;
+  const maxY = Math.max(minY, workArea.y + workArea.height - height - 8);
+  const y = Math.min(maxY, Math.max(minY, Math.round(rawY)));
+  return { x, y, width, height };
+}
 let isQuitting = false;
 
 // ---------------------------------------------------------------------------
@@ -182,6 +220,71 @@ ipcMain.handle("pensiv:toggle-widget-pin", (event) => {
   const next = !widgetWindow.isAlwaysOnTop();
   widgetWindow.setAlwaysOnTop(next);
   return next;
+});
+
+ipcMain.handle("pensiv:get-dock-config", (event) => {
+  assertTrustedSender(event);
+  const cfg = loadDockConfig();
+  return { side: cfg.side, y: cfg.y, expanded: dockExpanded };
+});
+
+function setWindowBoundsCrossPlatform(win, bounds) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    win.setResizable(true);
+    win.setBounds(bounds);
+    win.setResizable(false);
+  } catch {
+    win.setBounds(bounds);
+  }
+}
+
+ipcMain.handle("pensiv:set-dock-expanded", (event, expanded) => {
+  assertTrustedSender(event);
+  dockExpanded = Boolean(expanded);
+  const cfg = loadDockConfig();
+  if (widgetWindow && !widgetWindow.isDestroyed()) {
+    const bounds = computeDockBounds(dockExpanded, cfg.side, cfg.y);
+    setWindowBoundsCrossPlatform(widgetWindow, bounds);
+    if (dockExpanded) widgetWindow.focus();
+  }
+  return { side: cfg.side, expanded: dockExpanded };
+});
+
+ipcMain.handle("pensiv:drag-dock-move", (event, payload) => {
+  assertTrustedSender(event);
+  if (!widgetWindow || widgetWindow.isDestroyed() || !payload) return false;
+  const point = { x: Math.round(payload.screenX ?? 0), y: Math.round(payload.screenY ?? 0) };
+  const { workArea } = screen.getDisplayNearestPoint(point);
+  const current = widgetWindow.getBounds();
+  const rawX = Math.round(point.x - current.width / 2);
+  const rawY = Math.round(point.y - (payload.offsetY ?? current.height / 2));
+  const x = Math.min(workArea.x + workArea.width - current.width, Math.max(workArea.x, rawX));
+  const y = Math.min(workArea.y + workArea.height - current.height - 8, Math.max(workArea.y + 8, rawY));
+  widgetWindow.setPosition(x, y);
+  return true;
+});
+
+ipcMain.handle("pensiv:drag-dock-end", (event, payload) => {
+  assertTrustedSender(event);
+  const point = {
+    x: Math.round(payload?.screenX ?? 0),
+    y: Math.round(payload?.screenY ?? 0),
+  };
+  const { workArea } = screen.getDisplayNearestPoint(point);
+  const side = point.x < workArea.x + workArea.width / 2 ? "left" : "right";
+  const current = widgetWindow && !widgetWindow.isDestroyed() ? widgetWindow.getBounds() : null;
+  const rawY = current ? current.y : Math.round(point.y - DOCK_COLLAPSED_H / 2);
+  const clampedY = Math.min(
+    workArea.y + workArea.height - DOCK_COLLAPSED_H - 8,
+    Math.max(workArea.y + 8, Math.round(rawY))
+  );
+  saveDockConfig({ side, y: clampedY });
+  if (widgetWindow && !widgetWindow.isDestroyed()) {
+    const bounds = computeDockBounds(dockExpanded, side, clampedY);
+    setWindowBoundsCrossPlatform(widgetWindow, bounds);
+  }
+  return { side, y: clampedY };
 });
 
 ipcMain.handle("pensiv:open-main-app", (event) => {
@@ -448,36 +551,29 @@ function createWindow() {
 }
 
 function createOrFocusWidgetWindow() {
-  const widgetWidth = 380;
-  const widgetHeight = 620;
-  const margin = 16;
-  const { workArea } = screen.getPrimaryDisplay();
-  const widgetX = Math.max(workArea.x, workArea.x + workArea.width - widgetWidth - margin);
-  const widgetY = Math.max(workArea.y, workArea.y + workArea.height - widgetHeight - margin);
+  const cfg = loadDockConfig();
+  const bounds = computeDockBounds(dockExpanded, cfg.side, cfg.y);
 
   if (widgetWindow && !widgetWindow.isDestroyed()) {
     if (widgetWindow.isMinimized()) widgetWindow.restore();
-    widgetWindow.setBounds({ x: widgetX, y: widgetY, width: widgetWidth, height: widgetHeight });
+    widgetWindow.setBounds(bounds);
     widgetWindow.show();
-    widgetWindow.focus();
     return;
   }
   widgetWindow = new BrowserWindow({
-    width: widgetWidth,
-    height: widgetHeight,
-    x: widgetX,
-    y: widgetY,
-    minWidth: 320,
-    minHeight: 420,
+    width: bounds.width,
+    height: bounds.height,
+    x: bounds.x,
+    y: bounds.y,
     frame: false,
     transparent: true,
     backgroundColor: "#00000000",
-    resizable: true,
+    resizable: false,
     alwaysOnTop: true,
     skipTaskbar: true,
-    hasShadow: true,
+    hasShadow: false,
     icon: path.join(__dirname, "build-resources", "icon.png"),
-    title: "Pensiv Tasks Widget",
+    title: "Pensiv Edge Dock",
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -489,8 +585,13 @@ function createOrFocusWidgetWindow() {
       additionalArguments: [`--pensiv-token=${LOCAL_TOKEN}`],
     },
   });
+  try {
+    widgetWindow.setAlwaysOnTop(true, "floating");
+    widgetWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  } catch {}
   widgetWindow.loadURL(`${APP_ORIGIN}/?widget=tasks`);
   widgetWindow.on("closed", () => {
+    dockExpanded = false;
     widgetWindow = null;
   });
 }
