@@ -22,8 +22,8 @@ declare global {
       openTaskWidget: () => Promise<boolean>;
       closeTaskWidget: () => Promise<boolean>;
       toggleWidgetPin: () => Promise<boolean>;
-      getDockConfig: () => Promise<{ side: 'left' | 'right'; y: number | null; expanded: boolean }>;
-      setDockExpanded: (expanded: boolean) => Promise<{ side: 'left' | 'right'; expanded: boolean }>;
+      getDockConfig: () => Promise<{ side: 'left' | 'right'; y: number | null; expanded: boolean; pillTopOffset?: number }>;
+      setDockExpanded: (expanded: boolean) => Promise<{ side: 'left' | 'right'; expanded: boolean; pillTopOffset?: number }>;
       dragDockMove: (payload: { screenX: number; screenY: number; offsetY: number }) => Promise<boolean>;
       dragDockEnd: (payload: { screenX: number; screenY: number; offsetY: number }) => Promise<{ side: 'left' | 'right'; y: number }>;
       openMainApp: () => Promise<boolean>;
@@ -120,21 +120,21 @@ export async function toggleWidgetPinNative(): Promise<boolean> {
   }
 }
 
-export async function getDockConfigNative(): Promise<{ side: 'left' | 'right'; y: number | null; expanded: boolean }> {
-  if (!window.pensivSecure?.getDockConfig) return { side: 'right', y: null, expanded: false };
+export async function getDockConfigNative(): Promise<{ side: 'left' | 'right'; y: number | null; expanded: boolean; pillTopOffset?: number }> {
+  if (!window.pensivSecure?.getDockConfig) return { side: 'right', y: null, expanded: false, pillTopOffset: 15 };
   try {
     return await window.pensivSecure.getDockConfig();
   } catch {
-    return { side: 'right', y: null, expanded: false };
+    return { side: 'right', y: null, expanded: false, pillTopOffset: 15 };
   }
 }
 
-export async function setDockExpandedNative(expanded: boolean): Promise<{ side: 'left' | 'right'; expanded: boolean }> {
-  if (!window.pensivSecure?.setDockExpanded) return { side: 'right', expanded };
+export async function setDockExpandedNative(expanded: boolean): Promise<{ side: 'left' | 'right'; expanded: boolean; pillTopOffset?: number }> {
+  if (!window.pensivSecure?.setDockExpanded) return { side: 'right', expanded, pillTopOffset: 15 };
   try {
     return await window.pensivSecure.setDockExpanded(expanded);
   } catch {
-    return { side: 'right', expanded };
+    return { side: 'right', expanded, pillTopOffset: 15 };
   }
 }
 

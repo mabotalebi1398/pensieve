@@ -650,6 +650,7 @@ html.pensiv-dock-transparent body,
 html.pensiv-dock-transparent #root {
   background: transparent !important;
   background-color: transparent !important;
+  overflow: hidden !important;
 }
 
 html.light .text-\[\#58a6ff\] {

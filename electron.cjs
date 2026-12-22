@@ -24,6 +24,9 @@ const net = require("net");
 const crypto = require("crypto");
 
 process.env.NODE_ENV = "production";
+if (process.platform === "linux") {
+  app.commandLine.appendSwitch("enable-transparent-visuals");
+}
 
 let PORT = 3000;
 let APP_ORIGIN = `http://127.0.0.1:${PORT}`;
@@ -222,33 +225,42 @@ ipcMain.handle("pensiv:toggle-widget-pin", (event) => {
   return next;
 });
 
+function getPillTopOffset(side, anchorY) {
+  const collapsed = computeDockBounds(false, side, anchorY);
+  const expanded = computeDockBounds(true, side, anchorY);
+  return Math.max(
+    6,
+    Math.min(expanded.height - 118, collapsed.y + 15 - expanded.y)
+  );
+}
+
 ipcMain.handle("pensiv:get-dock-config", (event) => {
   assertTrustedSender(event);
   const cfg = loadDockConfig();
-  return { side: cfg.side, y: cfg.y, expanded: dockExpanded };
+  return {
+    side: cfg.side,
+    y: cfg.y,
+    expanded: dockExpanded,
+    pillTopOffset: getPillTopOffset(cfg.side, cfg.y),
+  };
 });
 
 function setWindowBoundsCrossPlatform(win, bounds) {
   if (!win || win.isDestroyed()) return;
-  try {
-    win.setResizable(true);
-    win.setBounds(bounds);
-    win.setResizable(false);
-  } catch {
-    win.setBounds(bounds);
-  }
+  win.setBounds(bounds);
 }
 
 ipcMain.handle("pensiv:set-dock-expanded", (event, expanded) => {
   assertTrustedSender(event);
   dockExpanded = Boolean(expanded);
   const cfg = loadDockConfig();
+  const pillTopOffset = getPillTopOffset(cfg.side, cfg.y);
   if (widgetWindow && !widgetWindow.isDestroyed()) {
     const bounds = computeDockBounds(dockExpanded, cfg.side, cfg.y);
     setWindowBoundsCrossPlatform(widgetWindow, bounds);
     if (dockExpanded) widgetWindow.focus();
   }
-  return { side: cfg.side, expanded: dockExpanded };
+  return { side: cfg.side, expanded: dockExpanded, pillTopOffset };
 });
 
 ipcMain.handle("pensiv:drag-dock-move", (event, payload) => {
@@ -573,7 +585,7 @@ function createOrFocusWidgetWindow() {
     frame: false,
     transparent: true,
     backgroundColor: "#00000000",
-    resizable: false,
+    resizable: true,
     alwaysOnTop: true,
     skipTaskbar: true,
     hasShadow: false,

@@ -88,15 +88,16 @@ export default function TaskWidget({
   const todayStr = getTodayStr();
   const [side, setSide] = useState<'left' | 'right'>('right');
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isMorphedOpen, setIsMorphedOpen] = useState(false);
+  const [pillTopOffset, setPillTopOffset] = useState(15);
   const [isPinned, setIsPinned] = useState(false);
   const [activeTab, setActiveTab] = useState<DockTab>('tasks');
   const [isDragging, setIsDragging] = useState(false);
 
-  const hoverOpenTimerRef = useRef<number | null>(null);
-  const hoverCloseTimerRef = useRef<number | null>(null);
   const quickTaskInputRef = useRef<HTMLInputElement | null>(null);
   const quickNoteInputRef = useRef<HTMLTextAreaElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const closeAnimTimerRef = useRef<number | null>(null);
 
   // Tasks state
   const [newTitle, setNewTitle] = useState('');
@@ -119,7 +120,10 @@ export default function TaskWidget({
   useEffect(() => {
     getDockConfigNative().then((cfg) => {
       setSide(cfg.side);
-      setIsExpanded(Boolean(cfg.expanded));
+      if (typeof cfg.pillTopOffset === 'number') setPillTopOffset(cfg.pillTopOffset);
+      const exp = Boolean(cfg.expanded);
+      setIsExpanded(exp);
+      setIsMorphedOpen(exp);
     });
   }, []);
 
@@ -139,28 +143,45 @@ export default function TaskWidget({
 
   const expandDock = useCallback(
     async (focusTarget?: 'task' | 'note') => {
+      if (closeAnimTimerRef.current !== null) {
+        window.clearTimeout(closeAnimTimerRef.current);
+        closeAnimTimerRef.current = null;
+      }
       if (!isExpanded) {
         setIsExpanded(true);
+        setIsMorphedOpen(false);
         const res = await setDockExpandedNative(true);
         setSide(res.side);
+        if (typeof res.pillTopOffset === 'number') setPillTopOffset(res.pillTopOffset);
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => setIsMorphedOpen(true));
+        });
+      } else {
+        setIsMorphedOpen(true);
       }
       if (focusTarget === 'task') {
         setActiveTab('tasks');
-        window.setTimeout(() => quickTaskInputRef.current?.focus(), 80);
+        window.setTimeout(() => quickTaskInputRef.current?.focus(), 260);
       } else if (focusTarget === 'note') {
         setActiveTab('notes');
-        window.setTimeout(() => quickNoteInputRef.current?.focus(), 80);
+        window.setTimeout(() => quickNoteInputRef.current?.focus(), 260);
       }
     },
     [isExpanded]
   );
 
   const collapseDock = useCallback(async () => {
-    if (isExpanded) {
+    if (!isExpanded) return;
+    setIsMorphedOpen(false);
+    if (closeAnimTimerRef.current !== null) {
+      window.clearTimeout(closeAnimTimerRef.current);
+    }
+    closeAnimTimerRef.current = window.setTimeout(async () => {
+      closeAnimTimerRef.current = null;
       setIsExpanded(false);
       const res = await setDockExpandedNative(false);
       setSide(res.side);
-    }
+    }, 300);
   }, [isExpanded]);
 
   useEffect(() => {
@@ -284,14 +305,14 @@ export default function TaskWidget({
         className={`w-screen h-screen bg-transparent flex flex-col justify-center select-none overflow-hidden ${
           isRight ? 'items-end' : 'items-start'
         }`}
-        dir="rtl"
+        dir="ltr"
       >
         <div
-          className={`flex flex-col items-center ${isRight ? 'items-end' : 'items-start'}`}
+          className={`flex flex-col ${isRight ? 'items-end' : 'items-start'}`}
         >
           {/* Main Edge Pill */}
           <div
-            className={`relative bg-[#0b0d12]/95 border border-white/10 shadow-[0_10px_28px_rgba(0,0,0,0.65)] backdrop-blur-xl px-2 py-2.5 flex flex-col items-center gap-2.5 transition-transform duration-150 ${
+            className={`relative bg-[#0b0d12] border border-white/15 px-2 py-2.5 flex flex-col items-center gap-2.5 transition-all duration-200 ease-out ${
               isRight
                 ? 'rounded-l-[22px] border-r-0 pr-2.5 pl-2'
                 : 'rounded-r-[22px] border-l-0 pl-2.5 pr-2'
@@ -302,7 +323,7 @@ export default function TaskWidget({
               type="button"
               onClick={() => expandDock()}
               title="باز کردن داک پنسیو"
-              className="relative w-10 h-10 rounded-full bg-gradient-to-br from-[#8b5cf6] via-[#7c3aed] to-[#6d28d9] flex items-center justify-center text-white shadow-[0_0_18px_rgba(124,58,237,0.55)] hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+              className="relative w-10 h-10 rounded-full bg-gradient-to-br from-[#8b5cf6] via-[#7c3aed] to-[#6d28d9] flex items-center justify-center text-white hover:scale-105 active:scale-95 transition-transform cursor-pointer"
             >
               <Brain className="w-5 h-5" />
               {remainingCount > 0 && (
@@ -330,25 +351,23 @@ export default function TaskWidget({
           <div
             onPointerDown={startDrag}
             title="بکشید تا داک را جابجا کنید یا به لبه چپ/راست بچسبانید"
-            className={`mt-1 px-1.5 py-1 cursor-grab active:cursor-grabbing group flex items-center justify-center ${
-              isRight ? 'mr-1' : 'ml-1'
-            }`}
+            className="mt-1 py-1 cursor-grab active:cursor-grabbing group flex items-center justify-center"
           >
             <svg
               width="34"
-              height="16"
-              viewBox="0 0 34 16"
+              height="18"
+              viewBox="0 0 34 18"
               fill="none"
               className={`transition-transform duration-150 group-hover:scale-110 ${
                 isRight ? '' : '-scale-x-100'
               }`}
             >
               <path
-                d="M4 3C16 3 25 7 30 13"
+                d="M4 3C18 3 27 8 31 15"
                 stroke="currentColor"
                 strokeWidth="3.5"
                 strokeLinecap="round"
-                className="text-[#0b0d12]/90 group-hover:text-[#8b5cf6] transition-colors drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]"
+                className="text-[#0b0d12] group-hover:text-[#8b5cf6] transition-colors"
               />
             </svg>
           </div>
@@ -357,21 +376,53 @@ export default function TaskWidget({
     );
   }
 
-  // EXPANDED COMBINED DOCK PANEL
+  // EXPANDED COMBINED DOCK PANEL (Morphs smoothly with spring curve from exact pill Y position)
   const isRight = side === 'right';
   return (
     <div
-      className={`w-screen h-screen bg-transparent flex items-center select-none p-1.5 ${
-        isRight ? 'justify-end' : 'justify-start'
-      }`}
-      dir="rtl"
+      className="relative w-screen h-screen bg-transparent select-none overflow-hidden"
+      dir="ltr"
     >
       <div
         ref={panelRef}
-        className={`w-full h-full bg-[#0d1117]/95 border border-[#2a3140] shadow-[0_20px_50px_rgba(0,0,0,0.75)] backdrop-blur-2xl flex flex-col overflow-hidden text-[#e6edf3] ${
-          isRight ? 'rounded-l-3xl rounded-r-xl' : 'rounded-r-3xl rounded-l-xl'
+        dir="rtl"
+        style={{
+          top: isMorphedOpen ? 6 : pillTopOffset,
+          width: isMorphedOpen ? 412 : 58,
+          height: isMorphedOpen ? 'calc(100vh - 12px)' : 106,
+          right: isRight ? 0 : 'auto',
+          left: isRight ? 'auto' : 0,
+          transition:
+            'top 320ms cubic-bezier(0.34, 1.35, 0.64, 1), width 320ms cubic-bezier(0.34, 1.35, 0.64, 1), height 320ms cubic-bezier(0.34, 1.35, 0.64, 1), border-radius 280ms ease-out',
+        }}
+        className={`absolute bg-[#0d1117] border border-[#2a3140] flex flex-col overflow-hidden text-[#e6edf3] ${
+          isRight ? 'border-r-0' : 'border-l-0'
+        } ${
+          isMorphedOpen
+            ? isRight ? 'rounded-l-3xl rounded-r-none' : 'rounded-r-3xl rounded-l-none'
+            : isRight ? 'rounded-l-[22px] rounded-r-none' : 'rounded-r-[22px] rounded-l-none'
         }`}
       >
+        {/* Collapsed Pill Ghost Overlay during Morph */}
+        <div
+          className={`absolute inset-0 flex flex-col items-center justify-center gap-2.5 pointer-events-none transition-opacity duration-150 ${
+            isMorphedOpen ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
+          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#8b5cf6] via-[#7c3aed] to-[#6d28d9] flex items-center justify-center text-white">
+            <Brain className="w-5 h-5" />
+          </div>
+          <div className="w-8 h-8 rounded-full flex items-center justify-center text-[#94a3b8]">
+            <Plus className="w-4 h-4" />
+          </div>
+        </div>
+
+        {/* Expanded Panel Content */}
+        <div
+          className={`flex flex-col w-[412px] shrink-0 h-full min-h-0 transition-opacity duration-150 ${
+            isMorphedOpen ? 'opacity-100 delay-100' : 'opacity-0 pointer-events-none'
+          }`}
+        >
         {/* Top Header */}
         <div className="px-3.5 py-3 bg-[#131823]/95 border-b border-[#232a38] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -538,7 +589,7 @@ export default function TaskWidget({
               </div>
             </form>
 
-            <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto p-3 space-y-2 no-scrollbar">
               {overdueTasks.length > 0 && (
                 <div className="space-y-1.5 mb-2.5">
                   <div className="text-[11px] font-bold text-amber-400 flex items-center gap-1.5 px-1">
@@ -723,7 +774,7 @@ export default function TaskWidget({
               </div>
             </form>
 
-            <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto p-3 space-y-2 no-scrollbar">
               {recentNotes.length === 0 ? (
                 <div className="py-10 text-center text-xs text-[#6b7280] space-y-1.5">
                   <StickyNote className="w-7 h-7 mx-auto text-[#30363d]" />
@@ -833,6 +884,7 @@ export default function TaskWidget({
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );
