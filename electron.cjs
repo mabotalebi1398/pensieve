@@ -42,41 +42,18 @@ let mainWindow = null;
 let widgetWindow = null;
 let tray = null;
 let dockExpanded = false;
-const DOCK_COLLAPSED_W = 72;
-const DOCK_COLLAPSED_H = 164;
-const DOCK_EXPANDED_W = 420;
-const DOCK_EXPANDED_H = 580;
-const DOCK_CONFIG_FILE = path.join(app.getPath("userData"), "dock-config.json");
+let latestLiveStatus = { isPlaying: false, trackTitle: "" };
+const DOCK_NOTCH_W = 460;
+const DOCK_NOTCH_H = 540;
+const DOCK_PILL_W = 248;
+const DOCK_PILL_H = 42;
 
-function loadDockConfig() {
-  try {
-    if (fs.existsSync(DOCK_CONFIG_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(DOCK_CONFIG_FILE, "utf8"));
-      return {
-        side: parsed.side === "left" ? "left" : "right",
-        y: typeof parsed.y === "number" && Number.isFinite(parsed.y) ? parsed.y : null,
-      };
-    }
-  } catch {}
-  return { side: "right", y: null };
-}
-
-function saveDockConfig(cfg) {
-  try {
-    fs.writeFileSync(DOCK_CONFIG_FILE, JSON.stringify({ side: cfg.side, y: cfg.y }, null, 2), "utf8");
-  } catch {}
-}
-
-function computeDockBounds(expanded, side, anchorY) {
+function computeNotchWindowBounds(expanded = false) {
   const { workArea } = screen.getPrimaryDisplay();
-  const width = expanded ? DOCK_EXPANDED_W : DOCK_COLLAPSED_W;
-  const height = expanded ? Math.min(DOCK_EXPANDED_H, Math.max(420, workArea.height - 32)) : DOCK_COLLAPSED_H;
-  const x = side === "left" ? workArea.x : workArea.x + workArea.width - width;
-  const defaultY = Math.round(workArea.y + (workArea.height - DOCK_COLLAPSED_H) * 0.45);
-  const rawY = typeof anchorY === "number" && Number.isFinite(anchorY) ? anchorY : defaultY;
-  const minY = workArea.y + 8;
-  const maxY = Math.max(minY, workArea.y + workArea.height - height - 8);
-  const y = Math.min(maxY, Math.max(minY, Math.round(rawY)));
+  const width = expanded ? DOCK_NOTCH_W : DOCK_PILL_W;
+  const height = expanded ? Math.min(DOCK_NOTCH_H, Math.max(420, workArea.height - 24)) : DOCK_PILL_H;
+  const x = Math.round(workArea.x + (workArea.width - width) / 2);
+  const y = workArea.y;
   return { x, y, width, height };
 }
 let isQuitting = false;
@@ -225,78 +202,84 @@ ipcMain.handle("pensiv:toggle-widget-pin", (event) => {
   return next;
 });
 
-function getPillTopOffset(side, anchorY) {
-  const collapsed = computeDockBounds(false, side, anchorY);
-  const expanded = computeDockBounds(true, side, anchorY);
-  return Math.max(
-    6,
-    Math.min(expanded.height - 118, collapsed.y + 15 - expanded.y)
-  );
-}
-
 ipcMain.handle("pensiv:get-dock-config", (event) => {
   assertTrustedSender(event);
-  const cfg = loadDockConfig();
-  return {
-    side: cfg.side,
-    y: cfg.y,
-    expanded: dockExpanded,
-    pillTopOffset: getPillTopOffset(cfg.side, cfg.y),
-  };
+  return { expanded: dockExpanded };
 });
 
-function setWindowBoundsCrossPlatform(win, bounds) {
-  if (!win || win.isDestroyed()) return;
-  win.setBounds(bounds);
+let dockAnimTimer = null;
+
+function animateNotchBounds(win, targetBounds, durationMs = 220) {
+  if (!win || win.isDestroyed()) return Promise.resolve();
+  if (dockAnimTimer) {
+    clearInterval(dockAnimTimer);
+    dockAnimTimer = null;
+  }
+  const startBounds = win.getBounds();
+  const startTime = Date.now();
+  return new Promise((resolve) => {
+    dockAnimTimer = setInterval(() => {
+      if (!win || win.isDestroyed()) {
+        clearInterval(dockAnimTimer);
+        dockAnimTimer = null;
+        resolve();
+        return;
+      }
+      const elapsed = Date.now() - startTime;
+      const t = Math.min(1, elapsed / durationMs);
+      const ease = 1 - Math.pow(1 - t, 3);
+      const next = {
+        x: Math.round(startBounds.x + (targetBounds.x - startBounds.x) * ease),
+        y: Math.round(startBounds.y + (targetBounds.y - startBounds.y) * ease),
+        width: Math.round(startBounds.width + (targetBounds.width - startBounds.width) * ease),
+        height: Math.round(startBounds.height + (targetBounds.height - startBounds.height) * ease),
+      };
+      try {
+        win.setBounds(next);
+      } catch {}
+      if (t >= 1) {
+        clearInterval(dockAnimTimer);
+        dockAnimTimer = null;
+        resolve();
+      }
+    }, 16);
+  });
 }
 
-ipcMain.handle("pensiv:set-dock-expanded", (event, expanded) => {
+ipcMain.handle("pensiv:set-dock-expanded", async (event, expanded) => {
   assertTrustedSender(event);
   dockExpanded = Boolean(expanded);
-  const cfg = loadDockConfig();
-  const pillTopOffset = getPillTopOffset(cfg.side, cfg.y);
   if (widgetWindow && !widgetWindow.isDestroyed()) {
-    const bounds = computeDockBounds(dockExpanded, cfg.side, cfg.y);
-    setWindowBoundsCrossPlatform(widgetWindow, bounds);
-    if (dockExpanded) widgetWindow.focus();
+    const target = computeNotchWindowBounds(dockExpanded);
+    await animateNotchBounds(widgetWindow, target, 220);
+    if (dockExpanded && !widgetWindow.isDestroyed()) widgetWindow.focus();
   }
-  return { side: cfg.side, expanded: dockExpanded, pillTopOffset };
+  return { expanded: dockExpanded };
 });
 
-ipcMain.handle("pensiv:drag-dock-move", (event, payload) => {
+ipcMain.handle("pensiv:player-control", (event, action) => {
   assertTrustedSender(event);
-  if (!widgetWindow || widgetWindow.isDestroyed() || !payload) return false;
-  const point = { x: Math.round(payload.screenX ?? 0), y: Math.round(payload.screenY ?? 0) };
-  const { workArea } = screen.getDisplayNearestPoint(point);
-  const current = widgetWindow.getBounds();
-  const rawX = Math.round(point.x - current.width / 2);
-  const rawY = Math.round(point.y - (payload.offsetY ?? current.height / 2));
-  const x = Math.min(workArea.x + workArea.width - current.width, Math.max(workArea.x, rawX));
-  const y = Math.min(workArea.y + workArea.height - current.height - 8, Math.max(workArea.y + 8, rawY));
-  widgetWindow.setPosition(x, y);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("pensiv:player-command", action);
+  }
   return true;
 });
 
-ipcMain.handle("pensiv:drag-dock-end", (event, payload) => {
+ipcMain.handle("pensiv:send-live-status", (event, payload) => {
   assertTrustedSender(event);
-  const point = {
-    x: Math.round(payload?.screenX ?? 0),
-    y: Math.round(payload?.screenY ?? 0),
+  latestLiveStatus = {
+    isPlaying: Boolean(payload?.isPlaying),
+    trackTitle: typeof payload?.trackTitle === "string" ? payload.trackTitle : "",
   };
-  const { workArea } = screen.getDisplayNearestPoint(point);
-  const side = point.x < workArea.x + workArea.width / 2 ? "left" : "right";
-  const current = widgetWindow && !widgetWindow.isDestroyed() ? widgetWindow.getBounds() : null;
-  const rawY = current ? current.y : Math.round(point.y - DOCK_COLLAPSED_H / 2);
-  const clampedY = Math.min(
-    workArea.y + workArea.height - DOCK_COLLAPSED_H - 8,
-    Math.max(workArea.y + 8, Math.round(rawY))
-  );
-  saveDockConfig({ side, y: clampedY });
   if (widgetWindow && !widgetWindow.isDestroyed()) {
-    const bounds = computeDockBounds(dockExpanded, side, clampedY);
-    setWindowBoundsCrossPlatform(widgetWindow, bounds);
+    widgetWindow.webContents.send("pensiv:live-status", latestLiveStatus);
   }
-  return { side, y: clampedY };
+  return true;
+});
+
+ipcMain.handle("pensiv:get-live-status", (event) => {
+  assertTrustedSender(event);
+  return latestLiveStatus;
 });
 
 ipcMain.handle("pensiv:open-main-app", (event) => {
@@ -568,8 +551,7 @@ function createWindow() {
 }
 
 function createOrFocusWidgetWindow() {
-  const cfg = loadDockConfig();
-  const bounds = computeDockBounds(dockExpanded, cfg.side, cfg.y);
+  const bounds = computeNotchWindowBounds(dockExpanded);
 
   if (widgetWindow && !widgetWindow.isDestroyed()) {
     if (widgetWindow.isMinimized()) widgetWindow.restore();
@@ -590,7 +572,7 @@ function createOrFocusWidgetWindow() {
     skipTaskbar: true,
     hasShadow: false,
     icon: path.join(__dirname, "build-resources", "icon.png"),
-    title: "Pensiv Edge Dock",
+    title: "Pensiv Top Notch",
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,

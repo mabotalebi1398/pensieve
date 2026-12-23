@@ -18,7 +18,7 @@ import {
 } from './types';
 import { loadSavedState, saveStateToStorage, DEFAULT_TRACKS, INITIAL_STATE, getTodayStr, migrateAndStripLegacyApiKey } from './utils';
 import { restoreAllOfflineTrackUrls, removeAudioFromOfflineStorage } from './utils/audioStorage';
-import { openTaskWidgetNative } from './lib/secureKey';
+import { openTaskWidgetNative, sendLiveStatusNative } from './lib/secureKey';
 
 // Subcomponents
 import Dashboard from './components/Dashboard';
@@ -1188,6 +1188,35 @@ export default function App() {
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('widget') === 'tasks';
 
+  useEffect(() => {
+    if (isTaskWidgetMode) return;
+    sendLiveStatusNative({
+      isPlaying,
+      trackTitle: currentTrack?.title || '',
+    });
+  }, [isTaskWidgetMode, isPlaying, currentTrack?.title]);
+
+  useEffect(() => {
+    if (isTaskWidgetMode) return;
+    const unsub = window.pensivSecure?.onPlayerCommand?.((action) => {
+      if (action === 'toggle') {
+        if (!currentTrack && state.tracks.length > 0) {
+          setCurrentTrack(state.tracks[0]);
+          setIsPlaying(true);
+        } else {
+          setIsPlaying((prev) => !prev);
+        }
+      } else if (action === 'next') {
+        handleNextTrack();
+      } else if (action === 'prev') {
+        handlePrevTrack();
+      }
+    });
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, [isTaskWidgetMode, currentTrack, state.tracks]);
+
   const hasAutoLaunchedDockRef = useRef(false);
   useEffect(() => {
     if (isTaskWidgetMode || hasAutoLaunchedDockRef.current) return;
@@ -1399,7 +1428,12 @@ export default function App() {
       </AnimatePresence>
 
       {/* MAIN VIEW CANVAS */}
-      <main className="flex-1 p-4 md:py-6 md:px-[50px] overflow-y-auto custom-scrollbar w-full relative z-10 bg-[#0a0c10]" id="main-view-canvas">
+      <main
+        className={`flex-1 p-5 md:py-8 md:px-[72px] ${
+          activeTab === 'tasks' ? 'overflow-y-auto lg:overflow-hidden' : 'overflow-y-auto'
+        } custom-scrollbar w-full relative z-10 bg-[#0a0c10]`}
+        id="main-view-canvas"
+      >
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
@@ -1407,7 +1441,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.12 }}
-            className="min-h-full"
+            className={activeTab === 'tasks' ? 'min-h-full lg:h-full lg:min-h-0' : 'min-h-full'}
           >
             {renderActiveView()}
           </motion.div>

@@ -22,10 +22,13 @@ declare global {
       openTaskWidget: () => Promise<boolean>;
       closeTaskWidget: () => Promise<boolean>;
       toggleWidgetPin: () => Promise<boolean>;
-      getDockConfig: () => Promise<{ side: 'left' | 'right'; y: number | null; expanded: boolean; pillTopOffset?: number }>;
-      setDockExpanded: (expanded: boolean) => Promise<{ side: 'left' | 'right'; expanded: boolean; pillTopOffset?: number }>;
-      dragDockMove: (payload: { screenX: number; screenY: number; offsetY: number }) => Promise<boolean>;
-      dragDockEnd: (payload: { screenX: number; screenY: number; offsetY: number }) => Promise<{ side: 'left' | 'right'; y: number }>;
+      getDockConfig: () => Promise<{ expanded: boolean }>;
+      setDockExpanded: (expanded: boolean) => Promise<{ expanded: boolean }>;
+      sendLiveStatus: (payload: { isPlaying: boolean; trackTitle?: string }) => Promise<boolean>;
+      getLiveStatus: () => Promise<{ isPlaying: boolean; trackTitle: string }>;
+      sendPlayerControl: (action: 'toggle' | 'prev' | 'next') => Promise<boolean>;
+      onPlayerCommand: (callback: (action: 'toggle' | 'prev' | 'next') => void) => () => void;
+      onLiveStatus: (callback: (payload: { isPlaying: boolean; trackTitle: string }) => void) => () => void;
       openMainApp: () => Promise<boolean>;
       getAutoStart: () => Promise<boolean>;
       setAutoStart: (enabled: boolean) => Promise<boolean>;
@@ -120,39 +123,48 @@ export async function toggleWidgetPinNative(): Promise<boolean> {
   }
 }
 
-export async function getDockConfigNative(): Promise<{ side: 'left' | 'right'; y: number | null; expanded: boolean; pillTopOffset?: number }> {
-  if (!window.pensivSecure?.getDockConfig) return { side: 'right', y: null, expanded: false, pillTopOffset: 15 };
+export async function getDockConfigNative(): Promise<{ expanded: boolean }> {
+  if (!window.pensivSecure?.getDockConfig) return { expanded: false };
   try {
     return await window.pensivSecure.getDockConfig();
   } catch {
-    return { side: 'right', y: null, expanded: false, pillTopOffset: 15 };
+    return { expanded: false };
   }
 }
 
-export async function setDockExpandedNative(expanded: boolean): Promise<{ side: 'left' | 'right'; expanded: boolean; pillTopOffset?: number }> {
-  if (!window.pensivSecure?.setDockExpanded) return { side: 'right', expanded, pillTopOffset: 15 };
+export async function setDockExpandedNative(expanded: boolean): Promise<{ expanded: boolean }> {
+  if (!window.pensivSecure?.setDockExpanded) return { expanded };
   try {
     return await window.pensivSecure.setDockExpanded(expanded);
   } catch {
-    return { side: 'right', expanded, pillTopOffset: 15 };
+    return { expanded };
   }
 }
 
-export async function dragDockMoveNative(payload: { screenX: number; screenY: number; offsetY: number }): Promise<boolean> {
-  if (!window.pensivSecure?.dragDockMove) return false;
+export async function sendLiveStatusNative(payload: { isPlaying: boolean; trackTitle?: string }): Promise<boolean> {
+  if (!window.pensivSecure?.sendLiveStatus) return false;
   try {
-    return await window.pensivSecure.dragDockMove(payload);
+    return await window.pensivSecure.sendLiveStatus(payload);
   } catch {
     return false;
   }
 }
 
-export async function dragDockEndNative(payload: { screenX: number; screenY: number; offsetY: number }): Promise<{ side: 'left' | 'right'; y: number }> {
-  if (!window.pensivSecure?.dragDockEnd) return { side: 'right', y: 200 };
+export async function getLiveStatusNative(): Promise<{ isPlaying: boolean; trackTitle: string }> {
+  if (!window.pensivSecure?.getLiveStatus) return { isPlaying: false, trackTitle: '' };
   try {
-    return await window.pensivSecure.dragDockEnd(payload);
+    return await window.pensivSecure.getLiveStatus();
   } catch {
-    return { side: 'right', y: 200 };
+    return { isPlaying: false, trackTitle: '' };
+  }
+}
+
+export async function sendPlayerControlNative(action: 'toggle' | 'prev' | 'next'): Promise<boolean> {
+  if (!window.pensivSecure?.sendPlayerControl) return false;
+  try {
+    return await window.pensivSecure.sendPlayerControl(action);
+  } catch {
+    return false;
   }
 }
 

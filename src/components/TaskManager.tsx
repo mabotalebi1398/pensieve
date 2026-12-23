@@ -144,9 +144,9 @@ export default function TaskManager({
   const completedCount = lanes.completed.length;
 
   return (
-    <div className="flex flex-col gap-5 pb-0 lg:h-full lg:min-h-0 animate-fade-in" id="task-manager-dashboard">
+    <div className="flex flex-col gap-5 pb-4 lg:pb-2 lg:h-full lg:min-h-0 animate-fade-in" id="task-manager-dashboard">
       {/* HEADER WITH STATS */}
-      <div className="glass-card p-6 rounded-2xl border border-stone-200/60 dark:border-white/10">
+      <div className="glass-card p-6 rounded-2xl border border-stone-200/60 dark:border-white/10 shrink-0">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-6 border-b border-stone-200/60 dark:border-white/10">
           <div>
             <h1 className="text-xl md:text-2xl font-black text-stone-900 dark:text-stone-100 flex items-center gap-2.5">
@@ -214,7 +214,7 @@ export default function TaskManager({
       </div>
 
       {/* FILTER & SEARCH BAR */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
           {[
             { id: 'all', label: 'همه دسته‌ها', icon: LayoutGrid },
@@ -260,7 +260,7 @@ export default function TaskManager({
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 lg:flex-1 lg:min-h-0 items-stretch">
         {/* LANE 1: OVERDUE */}
         <div className="flex flex-col rounded-2xl glass-card border border-rose-500/20 p-3 h-[460px] lg:h-full min-h-0 overflow-hidden">
-          <div className="flex items-center justify-between pb-3 mb-2 border-b border-stone-200/50 dark:border-white/5">
+          <div className="flex items-center justify-between pb-3 mb-2 border-b border-stone-200/50 dark:border-white/5 shrink-0">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
               <span className="text-xs font-bold text-rose-600 dark:text-rose-400">معوقه و انجام‌نشده</span>
@@ -319,7 +319,7 @@ export default function TaskManager({
 
         {/* LANE 2: TODAY */}
         <div className="flex flex-col rounded-2xl glass-card border border-indigo-500/20 p-3 h-[460px] lg:h-full min-h-0 overflow-hidden">
-          <div className="flex items-center justify-between pb-3 mb-2 border-b border-stone-200/50 dark:border-white/5">
+          <div className="flex items-center justify-between pb-3 mb-2 border-b border-stone-200/50 dark:border-white/5 shrink-0">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-indigo-500" />
               <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">برنامه امروز</span>
@@ -373,7 +373,7 @@ export default function TaskManager({
 
         {/* LANE 3: IN PROGRESS / GOAL MILESTONES & FUTURE */}
         <div className="flex flex-col rounded-2xl glass-card border border-amber-500/20 p-3 h-[460px] lg:h-full min-h-0 overflow-hidden">
-          <div className="flex items-center justify-between pb-3 mb-2 border-b border-stone-200/50 dark:border-white/5">
+          <div className="flex items-center justify-between pb-3 mb-2 border-b border-stone-200/50 dark:border-white/5 shrink-0">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
               <span className="text-xs font-bold text-amber-600 dark:text-amber-400">گام‌های اهداف و آینده</span>
@@ -448,7 +448,7 @@ export default function TaskManager({
 
         {/* LANE 4: COMPLETED */}
         <div className="flex flex-col rounded-2xl glass-card border border-emerald-500/20 p-3 h-[460px] lg:h-full min-h-0 overflow-hidden">
-          <div className="flex items-center justify-between pb-3 mb-2 border-b border-stone-200/50 dark:border-white/5">
+          <div className="flex items-center justify-between pb-3 mb-2 border-b border-stone-200/50 dark:border-white/5 shrink-0">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
               <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">انجام‌شده‌ها</span>

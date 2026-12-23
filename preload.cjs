@@ -30,8 +30,21 @@ contextBridge.exposeInMainWorld("pensivSecure", {
   toggleWidgetPin: () => ipcRenderer.invoke("pensiv:toggle-widget-pin"),
   getDockConfig: () => ipcRenderer.invoke("pensiv:get-dock-config"),
   setDockExpanded: (expanded) => ipcRenderer.invoke("pensiv:set-dock-expanded", expanded),
-  dragDockMove: (payload) => ipcRenderer.invoke("pensiv:drag-dock-move", payload),
-  dragDockEnd: (payload) => ipcRenderer.invoke("pensiv:drag-dock-end", payload),
+  sendLiveStatus: (payload) => ipcRenderer.invoke("pensiv:send-live-status", payload),
+  getLiveStatus: () => ipcRenderer.invoke("pensiv:get-live-status"),
+  sendPlayerControl: (action) => ipcRenderer.invoke("pensiv:player-control", action),
+  onPlayerCommand: (callback) => {
+    if (typeof callback !== "function") return () => {};
+    const listener = (_event, action) => callback(action);
+    ipcRenderer.on("pensiv:player-command", listener);
+    return () => ipcRenderer.removeListener("pensiv:player-command", listener);
+  },
+  onLiveStatus: (callback) => {
+    if (typeof callback !== "function") return () => {};
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("pensiv:live-status", listener);
+    return () => ipcRenderer.removeListener("pensiv:live-status", listener);
+  },
   openMainApp: () => ipcRenderer.invoke("pensiv:open-main-app"),
   getAutoStart: () => ipcRenderer.invoke("pensiv:get-auto-start"),
   setAutoStart: (enabled) => ipcRenderer.invoke("pensiv:set-auto-start", enabled),

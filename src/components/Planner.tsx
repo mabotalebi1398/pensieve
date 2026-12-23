@@ -447,7 +447,7 @@ export default function Planner({
       {/* TWO-COLUMN PLANNER LAYOUT (7:5) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         {/* MONTHLY PERSIAN CALENDAR CARD */}
-        <div className="xl:col-span-7 glass-card p-5 rounded-2xl space-y-4 h-full" id="planner-horizontal-calendar">
+        <div className="xl:col-span-7 glass-card p-5 rounded-2xl space-y-4 h-full flex flex-col justify-between" id="planner-horizontal-calendar">
         {/* Calendar Nav & Month Year selectors */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200/20 dark:border-white/5 pb-4">
           <div className="flex items-center gap-2">
@@ -572,7 +572,7 @@ export default function Planner({
       </div>
 
       {/* TODAY EVENTS LIST */}
-      <div className="xl:col-span-5 glass-card p-5 rounded-2xl flex flex-col min-h-0 max-h-[640px]" id="planner-events-list">
+      <div className="xl:col-span-5 glass-card p-5 rounded-2xl flex flex-col h-full min-h-0" id="planner-events-list">
         <div className="flex justify-between items-center mb-4 shrink-0">
           <h3 className="font-bold text-sm md:text-base text-stone-850 dark:text-white">
             برنامه‌های تاریخ: <span className="text-indigo-600 dark:text-indigo-400 font-bold font-mono text-xs md:text-sm">{convertToPersianDate(selectedFilterDate)}</span>
